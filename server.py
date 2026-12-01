@@ -1541,7 +1541,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"error": "not found"}, 404)
         ext = os.path.splitext(full)[1].lower()
         mime = {".urdf": "application/xml; charset=utf-8",
-                ".js": "application/javascript; charset=utf-8"}.get(
+                ".js": "application/javascript; charset=utf-8",
+                ".json": "application/json; charset=utf-8",
+                ".html": "text/html; charset=utf-8",
+                ".glb": "model/gltf-binary"}.get(
                     ext, "application/octet-stream")
         try:
             f = open(full, "rb")
@@ -1636,7 +1639,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"ok": True,
                                "connected": ROBOT.connected,
                                "angles": ROBOT.joints()})
-        if p in ("/pepper.urdf", "/model3d.js") or p.startswith("/vendor/"):
+        if (p in ("/pepper.urdf", "/model3d.js", "/preview_mesh.html")
+                or p.startswith("/vendor/") or p.startswith("/assets/")):
             return self._static(p)
         if p == "/api/radar":
             pts = ROBOT.radar()

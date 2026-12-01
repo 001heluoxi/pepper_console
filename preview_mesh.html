@@ -75,10 +75,19 @@ const STAND = {
   HipPitch: -0.15, KneePitch: 0.02, HipRoll: 0
 };
 
-const loader = new GLTFLoader();
-const files = [...new Set(Object.values(MAP))];
+const EXTRA = ['Phalax', 'PhalaxEnd'];
+function meshFor(n) {
+  if (MAP[n]) return MAP[n];
+  if (/^[LR]Finger\d3$/.test(n)) return 'PhalaxEnd';
+  if (/^[LR]Finger\d[12]$/.test(n)) return 'Phalax';
+  if (/^[LR]Thumb2$/.test(n)) return 'PhalaxEnd';
+  if (/^[LR]Thumb1$/.test(n)) return 'Phalax';
+  return null;
+}
 const cache = {};
 const stat = document.getElementById('stat');
+const loader = new GLTFLoader();
+const files = [...new Set([...Object.values(MAP), ...EXTRA])];
 
 try {
   const skel = await (await fetch('./assets/skeleton.json')).json();
@@ -100,7 +109,7 @@ try {
   let meshCount = 0;
 
   function attach(jointName, parentGroup) {
-    const file = MAP[jointName];
+    const file = meshFor(jointName);
     if (!file || !cache[file]) return;
     const src = cache[file];
     const inst = src.clone(true);
@@ -158,7 +167,15 @@ try {
   const v = new URLSearchParams(location.search).get('view') || 'q';
   camera.fov = v === 'head' ? 24 : 30;
   camera.updateProjectionMatrix();
-  if (VIEW[v]) {
+  if (v === 'hand') {
+    const hp = new THREE.Vector3();
+    const g = groups['l_wrist'] || groups['r_wrist'];
+    if (g) g.getWorldPosition(hp);
+    camera.fov = 24;
+    camera.updateProjectionMatrix();
+    camera.position.set(hp.x + 0.46, hp.y + 0.13, hp.z + 0.46);
+    camera.lookAt(hp);
+  } else if (VIEW[v]) {
     camera.position.set(...VIEW[v]);
     camera.lookAt(center.x, v === 'head' ? center.y + H * 0.34 : center.y, center.z);
   } else {

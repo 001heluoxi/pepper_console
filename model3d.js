@@ -11,6 +11,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 const cv = document.getElementById("model3d");
 if (cv) start();
@@ -23,9 +24,9 @@ function start() {
 
   /* ================= 渲染基础 ================= */
   const renderer = new THREE.WebGLRenderer({
-    canvas: cv, antialias: true, alpha: true, powerPreference: "high-performance"
+    canvas: cv, antialias: false, alpha: true, powerPreference: "high-performance"
   });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.0;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -333,6 +334,23 @@ function start() {
   const MESH_CACHE = {};
   let meshLoaded = 0;
 
+  /* 全身共用一个材质：19 份 GLB 的 89 个 primitive 若各用各的 PBR 材质，
+     每帧会反复切换 shader 状态；统一成一份能明显提帧。白色塑料本来也没有材质差异 */
+  const SKIN = new THREE.MeshStandardMaterial({
+    color: 0xf4f2ee, roughness: 0.46, metalness: 0.0, envMapIntensity: 0.6
+  });
+
+  /* 手指没有独立网格：Choregraphe 用 Phalax（指节）/ PhalaxEnd（指尖）复用 */
+  const EXTRA_MESH = ["Phalax", "PhalaxEnd"];
+  function meshForJoint(name) {
+    if (MESH_MAP[name]) return MESH_MAP[name];
+    if (/^[LR]Finger\d3$/.test(name)) return "PhalaxEnd";
+    if (/^[LR]Finger\d[12]$/.test(name)) return "Phalax";
+    if (/^[LR]Thumb2$/.test(name)) return "PhalaxEnd";
+    if (/^[LR]Thumb1$/.test(name)) return "Phalax";
+    return null;
+  }
+
   /* 未连机器人时的默认站立姿态（urdf 全零位是 T-pose，躯干还会前倾） */
   const STAND = {
     HeadPitch: -0.18,
@@ -345,14 +363,39 @@ function start() {
 
   function loadMeshes() {
     const gl = new GLTFLoader();
-    const files = Array.from(new Set(Object.values(MESH_MAP)));
+    const files = Array.from(new Set([...Object.values(MESH_MAP), ...EXTRA_MESH]));
     return Promise.all(files.map((f) => new Promise((res) => {
       gl.load("./assets/juliette/" + f + ".glb", (g) => {
-        MESH_CACHE[f] = g.scene;
+        MESH_CACHE[f] = mergeScene(g.scene);
         meshLoaded++;
         res();
       }, undefined, () => res());
     })));
+  }
+
+  /* 一个 GLB 里的多个 primitive 合并成单个几何体。
+     这是掉帧的主要来源：拆开时全身 89 个 mesh = 89 次 draw call + 89 次状态切换，
+     合并后只剩 19 份几何体（手指复用同一份，只多出 Mesh 节点） */
+  function mergeScene(scene) {
+    scene.updateMatrixWorld(true);
+    const parts = [];
+    scene.traverse((o) => {
+      if (!o.isMesh) return;
+      const src = o.geometry.clone();
+      src.applyMatrix4(o.matrixWorld);
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", src.getAttribute("position"));
+      const n = src.getAttribute("normal");
+      if (n) geo.setAttribute("normal", n);
+      const uv = src.getAttribute("uv");
+      if (uv) geo.setAttribute("uv", uv);
+      const idx = src.getIndex();
+      if (idx) geo.setIndex(idx);
+      parts.push(geo);
+    });
+    if (!parts.length) return null;
+    if (parts.length === 1) return parts[0];
+    return mergeGeometries(parts, false) || parts[0];
   }
 
   function build(xmlText) {
@@ -412,9 +455,11 @@ function start() {
         }
 
         /* 外壳：Choregraphe 的同款网格，挂在这个关节的 child link 坐标系上 */
-        const f = MESH_MAP[j.name];
+        const f = meshForJoint(j.name);
         if (f && MESH_CACHE[f]) {
-          rot.add(MESH_CACHE[f].clone(true));
+          const m = new THREE.Mesh(MESH_CACHE[f], SKIN);
+          m.frustumCulled = false;   /* 挂在关节上，包围球算不准，省掉剔除开销 */
+          rot.add(m);
         }
 
         walk(rot, j.child);
@@ -471,6 +516,7 @@ function start() {
   /* ================= 主循环 ================= */
   const DBG = /[?&]debug=1/.test(location.search);
   let lastHud = 0, lastDbg = 0;
+  let fpsN = 0, fpsT0 = 0, fpsVal = 0, downgraded = false;
   const deg = (k) => Math.round((cur[k] || 0) * 57.2958);
 
   function resize() {
@@ -501,6 +547,18 @@ function start() {
 
     renderer.render(scene, camera);
 
+    /* 帧率自适应：这台机器可能在 4K 屏上跑集成显卡，pixelRatio 1.5 也扛不住时降到 1 */
+    if (!fpsT0) fpsT0 = t;
+    fpsN++;
+    if (t - fpsT0 >= 1000) {
+      fpsVal = Math.round(fpsN * 1000 / (t - fpsT0));
+      fpsN = 0; fpsT0 = t;
+      if (!downgraded && fpsVal < 45 && renderer.getPixelRatio() > 1) {
+        renderer.setPixelRatio(1);
+        downgraded = true;
+      }
+    }
+
     if (t - lastHud > 260) {
       lastHud = t;
       const hud = document.getElementById("modelHud");
@@ -519,6 +577,7 @@ function start() {
       const b = new THREE.Box3().setFromObject(stand);
       const sz = b.getSize(new THREE.Vector3());
       hint("mesh " + n + " · 高 " + sz.y.toFixed(2) + "m · 关节 " + jointCount +
+        " · " + fpsVal + " fps · dpr " + renderer.getPixelRatio() +
         " · css " + cv.clientWidth + "x" + cv.clientHeight);
     }
   }
