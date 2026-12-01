@@ -1639,7 +1639,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"ok": True,
                                "connected": ROBOT.connected,
                                "angles": ROBOT.joints()})
-        if (p in ("/pepper.urdf", "/model3d.js", "/preview_mesh.html")
+        if (p in ("/pepper.urdf", "/model3d.js")
                 or p.startswith("/vendor/") or p.startswith("/assets/")):
             return self._static(p)
         if p == "/api/radar":

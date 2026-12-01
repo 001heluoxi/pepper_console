@@ -17,6 +17,7 @@
     --blue:#38bdf8;
     --amber:#f5b74a;
     --red:#f87171;
+    --stage-h:300px;      /* 顶部四块共用的画面高度 */
   }
   *{box-sizing:border-box;margin:0;padding:0}
   body{
@@ -25,7 +26,7 @@
     font-family:system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;
     font-size:14px;
     min-height:100vh;
-    padding:20px 24px 90px;
+    padding:16px 18px 88px;
     -webkit-font-smoothing:antialiased;
   }
 
@@ -91,13 +92,26 @@
   @keyframes pulse{0%,100%{opacity:1}50%{opacity:.45}}
   .stat b{color:var(--text);font-weight:600}
 
-  /* ---------- 两列布局 ---------- */
-  .dash{display:flex;gap:14px;align-items:flex-start}
-  .col{flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:14px}
-  .col-main{flex:1.05 1 0}
-  @media (max-width:1080px){
-    .dash{flex-direction:column}
-    .col{width:100%}
+  /* ---------- 顶部四块并排 + 下方可选功能 ---------- */
+  .stage-row{
+    display:grid;
+    grid-template-columns:0.85fr 1fr 1fr 1fr;   /* 模型列窄一点，看形不占地方 */
+    gap:12px;
+    align-items:stretch;
+  }
+  .opt-row{
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:12px;
+    margin-top:12px;
+    align-items:stretch;
+  }
+  @media (max-width:1240px){
+    .stage-row{grid-template-columns:1fr 1fr}
+  }
+  @media (max-width:820px){
+    .stage-row{grid-template-columns:1fr}
+    .opt-row{grid-template-columns:1fr}
   }
 
   /* ---------- 卡片 ---------- */
@@ -105,67 +119,80 @@
     background:var(--panel);
     border:1px solid var(--line);
     border-radius:14px;
-    padding:14px 16px 16px;
+    padding:12px 13px 13px;
     min-width:0;
+    display:flex;
+    flex-direction:column;
   }
-  .ghead{display:flex;align-items:baseline;gap:10px;margin-bottom:11px}
-  .ghead h2{font-size:13px;font-weight:600;letter-spacing:.4px}
-  .ghead em{font-style:normal;font-size:11px;color:var(--muted);margin-left:auto}
+  .ghead{display:flex;align-items:baseline;gap:10px;margin-bottom:9px}
+  .ghead h2{font-size:12.5px;font-weight:600;letter-spacing:.4px}
+  .ghead em{font-style:normal;font-size:11px;color:var(--muted);margin-left:auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:58%}
   .hint{font-size:12px;color:var(--muted);margin-top:2px}
   .cam-tip{font-size:11.5px;color:var(--muted);line-height:1.8}
 
-  /* ---------- 3D 模型 ---------- */
-  .model-wrap{position:relative;background:#0c1219;border:1px solid #1e2833;border-radius:10px;overflow:hidden}
-  #model3d{display:block;width:100%;height:352px;cursor:grab}
+  /* ---------- 统一画面区（模型 / 雷达 / 视频 / 地图）---------- */
+  .stage{
+    position:relative;
+    flex:0 0 auto;                 /* 固定高度：四块画面框底边必须齐 */
+    height:var(--stage-h);
+    background:#0c1219;
+    border:1px solid #1e2833;
+    border-radius:10px;
+    overflow:hidden;
+  }
+  .stage > canvas,.stage > img{display:block;width:100%;height:100%}
+  #model3d{cursor:grab}
   #model3d:active{cursor:grabbing}
   .model-badge{
     position:absolute;left:10px;top:9px;
-    font-size:11.5px;color:#8fa3b5;
+    font-size:11px;color:#8fa3b5;
     background:rgba(12,18,25,.72);
     border:1px solid #1e2833;border-radius:7px;
-    padding:4px 9px;pointer-events:none;
+    padding:3px 8px;pointer-events:none;
   }
   .model-hud{
-    position:absolute;left:15px;top:50px;
-    font-family:ui-monospace,Consolas,monospace;font-size:11.5px;line-height:1.95;
+    position:absolute;left:10px;top:42px;
+    font-family:ui-monospace,Consolas,monospace;font-size:11px;line-height:1.8;
     color:#6f8090;pointer-events:none;
+    background:rgba(10,15,21,.62);border-radius:7px;padding:5px 8px;
   }
   .model-hud b{color:#dfe8f0;font-weight:600}
-  .model-hud i{font-style:normal;color:#48586a;display:inline-block;width:34px}
-  .model-bar{display:flex;align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap}
-  .model-bar .cam-tip{margin-left:auto}
-  .model-bar .mini.on{background:rgba(61,220,151,.14);border-color:var(--green);color:#b9f5d9}
+  .model-hud i{font-style:normal;color:#48586a;display:inline-block;width:30px}
+  .bar{display:flex;align-items:center;gap:6px;margin-top:9px;flex-wrap:wrap}
+  .bar .mini{padding:6px 10px;font-size:12px}
+  .bar .mini.on{background:rgba(61,220,151,.14);border-color:var(--green);color:#b9f5d9}
+  .bar .cam-tip{
+    margin-left:auto;text-align:right;
+    flex:0 1 auto;min-width:0;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  }
+  .tip{font-size:10.5px;color:#5d6b79;margin-top:7px;line-height:1.55}
 
   /* ---------- 摄像头 / 地图 ---------- */
-  .frame{
-    position:relative;width:100%;aspect-ratio:4/3;
-    background:#0c1219;border:1px solid #1e2833;border-radius:10px;
-    overflow:hidden;display:flex;align-items:center;justify-content:center;
-  }
-  .frame img{width:100%;height:100%;object-fit:cover;display:block}
-  .frame img.map{object-fit:contain;image-rendering:pixelated;display:none}
-  .frame img.map.on{display:block}
+  .stage img{object-fit:cover}
+  .stage img.map{object-fit:contain;image-rendering:pixelated;display:none}
+  .stage img.map.on{display:block}
   .cam-off{
     position:absolute;inset:0;
     display:flex;align-items:center;justify-content:center;text-align:center;
-    font-size:12.5px;color:#5d6b79;background:#0c1219;padding:0 18px;
+    font-size:12px;color:#5d6b79;background:#0c1219;padding:0 20px;line-height:1.7;
   }
   .cam-off.hide{display:none}
-  .ctl-row{display:flex;align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap}
-  .cam-tabs{display:flex;gap:6px}
-  .cam-tabs button{padding:7px 13px;font-size:12.5px}
+  .cam-tabs{display:flex;gap:5px}
+  .cam-tabs button{padding:6px 10px;font-size:12px}
   .cam-tabs button.on{background:rgba(61,220,151,.14);border-color:var(--green);color:#b9f5d9}
-  .ctl-row .cam-tip{margin-left:auto;text-align:right}
 
   /* ---------- 雷达 ---------- */
-  .radar-body{display:flex;gap:16px;align-items:flex-end;flex-wrap:wrap}
-  #radar{background:#0c1219;border-radius:10px;border:1px solid #1e2833;width:100%;max-width:520px;height:auto}
-  .radar-legend{font-size:11.5px;color:var(--muted);line-height:1.9}
-  .radar-legend b{color:var(--text);font-weight:600}
-  .radar-legend .k{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:6px;vertical-align:1px}
+  #radar{display:block}
+  .radar-legend{
+    display:flex;flex-wrap:wrap;gap:3px 12px;
+    margin-top:9px;font-size:10.5px;color:var(--muted);line-height:1.6;
+  }
+  .radar-legend .k{display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:5px;vertical-align:1px}
+  .radar-legend .wide{flex:1 1 100%;color:#4b5a68;margin-top:1px}
 
   /* ---------- 运行模式 ---------- */
-  .mode-body{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .mode-body{display:flex;gap:10px;align-items:center;flex-wrap:wrap;flex:1}
   .modebtn{padding:11px 22px;font-size:13.5px;font-weight:600}
   .modebtn.on{background:rgba(61,220,151,.16);border-color:var(--green);color:#b9f5d9}
   .modebtn.auto.on{background:rgba(56,189,248,.16);border-color:var(--blue);color:#bfe9ff}
@@ -173,7 +200,7 @@
   #stMode b{font-weight:600}
 
   /* ---------- 手动控制 ---------- */
-  .drive-body{display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap}
+  .drive-body{display:flex;gap:16px;align-items:center;flex-wrap:wrap;flex:1}
   .keys{display:grid;grid-template-columns:repeat(3,64px);gap:6px}
   .key{
     padding:10px 0;display:flex;flex-direction:column;align-items:center;gap:2px;
@@ -185,7 +212,16 @@
   .drive-body .cam-tip{flex:1 1 220px}
 
   /* ---------- 动作区（脚本动态生成） ---------- */
-  .acts{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:14px;margin-top:14px}
+  /* 列布局而不是格子：几组动作数量差很大（2 个 vs 12 个），
+     用 grid 会在少的卡片下面留一大片空，用 column 让它自然往下接 */
+  .acts{
+    column-width:330px;column-gap:12px;
+    margin-top:12px;
+  }
+  .acts .group{
+    break-inside:avoid;-webkit-column-break-inside:avoid;
+    width:100%;margin:0 0 12px;
+  }
   .grid{
     display:grid;
     grid-template-columns:repeat(auto-fill,minmax(104px,1fr));
@@ -269,124 +305,120 @@
   </div>
 </header>
 
-<div class="dash">
+<!-- ============ 顶部：四块画面并排 ============ -->
+<div class="stage-row">
 
-  <div class="col col-main">
+  <section class="group">
+    <div class="ghead">
+      <h2>机器人模型</h2>
+      <em id="modelInfo">读模型中…</em>
+    </div>
+    <div class="stage">
+      <canvas id="model3d"></canvas>
+      <div class="model-badge" id="modelBadge">pepper.urdf</div>
+      <div class="model-hud" id="modelHud"></div>
+    </div>
+    <div class="bar">
+      <button id="btnModelReset" class="mini">复位</button>
+      <button id="btnModelSpin" class="mini">旋转</button>
+      <button id="btnModelStand" class="mini" title="把当前躯干和头部姿态当成直立，用于消除真机自带的低头/前倾">校直立</button>
+      <div class="cam-tip" id="modelHint">拖拽旋转 · 滚轮缩放</div>
+    </div>
+  </section>
 
-    <section class="group">
-      <div class="ghead">
-        <h2>机器人模型</h2>
-        <em id="modelInfo">读模型中…</em>
-      </div>
-      <div class="model-wrap">
-        <canvas id="model3d"></canvas>
-        <div class="model-badge" id="modelBadge">pepper.urdf</div>
-        <div class="model-hud" id="modelHud"></div>
-      </div>
-      <div class="model-bar">
-        <button id="btnModelReset" class="mini">复位视角</button>
-        <button id="btnModelSpin" class="mini">自动旋转</button>
-        <button id="btnModelStand" class="mini" title="把当前躯干和头部姿态当成直立，用于消除真机自带的低头/前倾">校直立</button>
-        <span class="cam-tip" id="modelHint">拖拽旋转 · 滚轮缩放</span>
-      </div>
-    </section>
+  <section class="group">
+    <div class="ghead">
+      <h2>实时雷达</h2>
+      <em id="radarInfo">未连接</em>
+    </div>
+    <div class="stage">
+      <canvas id="radar"></canvas>
+    </div>
+    <div class="radar-legend">
+      <div><span class="k" style="background:#f87171"></span>近于 1m</div>
+      <div><span class="k" style="background:#f5b74a"></span>1~2m</div>
+      <div><span class="k" style="background:#3ddc97"></span>2~3m</div>
+      <div class="wide">额头深度相机 · 前向 ±44°</div>
+    </div>
+  </section>
 
-    <section class="group radar-card">
-      <div class="ghead">
-        <h2>实时雷达</h2>
-        <em id="radarInfo">未连接</em>
+  <section class="group">
+    <div class="ghead">
+      <h2>摄像头</h2>
+      <em id="camInfo">未连接</em>
+    </div>
+    <div class="stage">
+      <img id="camImg" alt="">
+      <div class="cam-off" id="camOff">连接机器人后自动开启</div>
+    </div>
+    <div class="bar">
+      <div class="cam-tabs">
+        <button class="cam-tab on" data-cam="top">头部</button>
+        <button class="cam-tab" data-cam="bottom">嘴部</button>
       </div>
-      <div class="radar-body">
-        <canvas id="radar" width="380" height="196"></canvas>
-        <div class="radar-legend">
-          <div><span class="k" style="background:#f87171"></span>近于 1 米</div>
-          <div><span class="k" style="background:#f5b74a"></span>1 ~ 2 米</div>
-          <div><span class="k" style="background:#3ddc97"></span>2 ~ 3 米</div>
-          <div style="margin-top:6px;color:#5d6b79">额头深度相机<br>前向 ±44°</div>
-        </div>
-      </div>
-    </section>
+      <button id="btnCamPlay" class="mini">暂停</button>
+      <button id="btnCamShot" class="mini">截图</button>
+      <div class="cam-tip"><span id="camRes">—</span></div>
+    </div>
+    <div class="tip">MJPEG · 约 10 帧/秒</div>
+  </section>
 
-    <section class="group">
-      <div class="ghead">
-        <h2>运行模式</h2>
-        <em id="modeInfo">未连接</em>
-      </div>
-      <div class="mode-body">
-        <button id="btnManual" class="modebtn">手动模式</button>
-        <button id="btnAuto" class="modebtn auto">自主模式</button>
-        <div class="mode-desc">
-          手动 = 网页全权接管，背景动作全停，等你的按钮和 WASD<br>
-          自主 = 交回机器人：自己转头、呼吸、聆听、跟人互动（底盘仍听网页）
-        </div>
-      </div>
-    </section>
+  <section class="group">
+    <div class="ghead">
+      <h2>地图</h2>
+      <em id="mapInfo">未连接</em>
+    </div>
+    <div class="stage">
+      <img id="mapImg" class="map" alt="">
+      <div class="cam-off" id="mapOff">连接后，机器人走动时会自动建图</div>
+    </div>
+    <div class="bar">
+      <button id="btnMapClear" class="mini">清空地图</button>
+    </div>
+    <div class="tip">绿 = 已探明空地 · 红 = 障碍 · 蓝点 = 朝向 · 5cm 一格</div>
+  </section>
 
-  </div>
+</div>
 
-  <div class="col">
+<!-- ============ 下方：可选功能 ============ -->
+<div class="opt-row">
 
-    <section class="group">
-      <div class="ghead">
-        <h2>摄像头</h2>
-        <em id="camInfo">未连接</em>
+  <section class="group">
+    <div class="ghead">
+      <h2>运行模式</h2>
+      <em id="modeInfo">未连接</em>
+    </div>
+    <div class="mode-body">
+      <button id="btnManual" class="modebtn">手动模式</button>
+      <button id="btnAuto" class="modebtn auto">自主模式</button>
+      <div class="mode-desc">
+        手动 = 网页全权接管，背景动作全停，等你的按钮和 WASD<br>
+        自主 = 交回机器人：自己转头、呼吸、聆听、跟人互动（底盘仍听网页）
       </div>
-      <div class="frame">
-        <img id="camImg" alt="pepper camera">
-        <div class="cam-off" id="camOff">连接机器人后自动开启</div>
-      </div>
-      <div class="ctl-row">
-        <div class="cam-tabs">
-          <button class="cam-tab on" data-cam="top">头部</button>
-          <button class="cam-tab" data-cam="bottom">嘴部</button>
-        </div>
-        <button id="btnCamPlay" class="mini">暂停</button>
-        <button id="btnCamShot" class="mini">保存截图</button>
-        <div class="cam-tip">MJPEG · 约 10 帧/秒<br><span id="camRes">—</span></div>
-      </div>
-    </section>
+    </div>
+  </section>
 
-    <section class="group">
-      <div class="ghead">
-        <h2>地图</h2>
-        <em id="mapInfo">未连接</em>
+  <section class="group">
+    <div class="ghead">
+      <h2>手动控制</h2>
+      <em id="driveInfo">连接后可用</em>
+    </div>
+    <div class="drive-body">
+      <div class="keys">
+        <button class="key" data-k="q">Q<span>左转</span></button>
+        <button class="key" data-k="w">W<span>前进</span></button>
+        <button class="key" data-k="e">E<span>右转</span></button>
+        <button class="key" data-k="a">A<span>左移</span></button>
+        <button class="key" data-k="s">S<span>后退</span></button>
+        <button class="key" data-k="d">D<span>右移</span></button>
       </div>
-      <div class="frame">
-        <img id="mapImg" class="map" alt="map">
-        <div class="cam-off" id="mapOff">连接后，机器人走动时会自动建图</div>
+      <div class="cam-tip">
+        按住键盘 <b>W A S D</b> 移动，<b>Q / E</b> 转弯<br>
+        松手立即停；也可以直接按住上面的按钮<br>
+        前方 0.45 米内有障碍会拒绝前进
       </div>
-      <div class="ctl-row">
-        <button id="btnMapClear" class="mini">清空地图</button>
-        <div class="cam-tip">
-          绿 = 已探明空地 · 红 = 障碍物 · 蓝点 = 朝向 · 5 厘米一格
-        </div>
-      </div>
-    </section>
-
-    <section class="group">
-      <div class="ghead">
-        <h2>手动控制</h2>
-        <em id="driveInfo">连接后可用</em>
-      </div>
-      <div class="drive-body">
-        <div class="keys">
-          <button class="key" data-k="q">Q<span>左转</span></button>
-          <button class="key" data-k="w">W<span>前进</span></button>
-          <button class="key" data-k="e">E<span>右转</span></button>
-          <button class="key" data-k="a">A<span>左移</span></button>
-          <button class="key" data-k="s">S<span>后退</span></button>
-          <button class="key" data-k="d">D<span>右移</span></button>
-        </div>
-        <div class="cam-tip">
-          按住键盘 <b>W A S D</b> 移动，<b>Q / E</b> 转弯<br>
-          松手立即停；也可以直接按住上面的按钮<br>
-          前方 0.45 米内有障碍会拒绝前进<br>
-          按住期间每 0.3 秒发一次速度，页面失焦自动停
-        </div>
-      </div>
-    </section>
-
-  </div>
+    </div>
+  </section>
 
 </div>
 
@@ -582,11 +614,22 @@ let radarFront = null;
 function drawRadar(){
   const cv = document.getElementById("radar");
   if (!cv) return;
+  /* 画面跟着卡片走：按 CSS 尺寸 × dpr 设定像素，再用 setTransform 把它抹平，
+     这样下面的绘图坐标一律是 CSS 像素，卡片缩放不会把扇形拉变形 */
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const W = Math.max(180, Math.round(cv.clientWidth || 300));
+  const H = Math.max(140, Math.round(cv.clientHeight || 240));
+  if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)){
+    cv.width = Math.round(W * dpr);
+    cv.height = Math.round(H * dpr);
+  }
   const ctx = cv.getContext("2d");
-  const W = cv.width, H = cv.height;
-  const cx = W / 2, cy = H - 14;
-  const R = H - 46;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  const cx = W / 2, cy = H - 16;
   const half = 44 * Math.PI / 180;
+  /* 半径同时受高度和宽度约束，否则卡片变窄时扇形两侧会被切掉 */
+  const R = Math.max(40, Math.min(H - 52, (W / 2 - 10) / Math.sin(half)));
 
   ctx.fillStyle = "#0c1219";
   ctx.fillRect(0, 0, W, H);

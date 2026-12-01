@@ -689,10 +689,11 @@ function start() {
       lastHud = t;
       const hud = document.getElementById("modelHud");
       if (hud) {
+        /* 卡片变窄了，HUD 必须短：每组只留「偏/俯」「抬/张」两个角度，不再写汉字标签 */
         hud.innerHTML =
-          "<i>头</i> 偏 <b>" + deg("HeadYaw") + "</b>° 俯 <b>" + deg("HeadPitch") + "</b>°<br>" +
-          "<i>左臂</i> 抬 <b>" + deg("LShoulderPitch") + "</b>° 张 <b>" + deg("LShoulderRoll") + "</b>°<br>" +
-          "<i>右臂</i> 抬 <b>" + deg("RShoulderPitch") + "</b>° 张 <b>" + deg("RShoulderRoll") + "</b>°";
+          "<i>头</i><b>" + deg("HeadYaw") + "</b>° / <b>" + deg("HeadPitch") + "</b>°<br>" +
+          "<i>左臂</i><b>" + deg("LShoulderPitch") + "</b>° / <b>" + deg("LShoulderRoll") + "</b>°<br>" +
+          "<i>右臂</i><b>" + deg("RShoulderPitch") + "</b>° / <b>" + deg("RShoulderRoll") + "</b>°";
       }
     }
 
