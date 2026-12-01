@@ -6,3 +6,8 @@ assets/juliette/
 
 # 本地截图
 shot_*.png
+
+# 本地截图与临时产物
+shot_*.png
+crop_*.png
+preview_*.html
