@@ -833,7 +833,59 @@ def restore_autonomy(r):
         fixed.append(u"\u81ea\u4e3b\u751f\u547d = interactive")
     except Exception:
         pass
+    if set_breath(r, True):
+        fixed.append(u"\u547c\u5438\u5df2\u6062\u590d")
     r.push_log(u"\u3001".join(fixed) if fixed else u"\u6ca1\u6709\u9700\u8981\u6062\u590d\u7684\u9879")
+
+
+def set_breath(r, on):
+    u"""呼吸 = 胸前一秒几次的微小起伏，是"它自己还在动"最明显的来源。
+
+    手动模式不停呼吸，示教模式要的是完全不动，所以单独拎出来控制。
+    """
+    try:
+        r.motion.setBreathEnabled("Body", bool(on))
+        return True
+    except Exception:
+        return False
+
+
+def set_arms(r, loose):
+    u"""双臂松劲 / 上劲。
+
+    松劲 = stiffness 0，电机不再出力，可以用手把胳膊摆成想要的姿势；
+    上劲 = stiffness 1，关节锁死在当前角度。
+    只动 LArm / RArm，腿、躯干、轮子始终上劲——否则整台机器人会软倒。
+
+    注意：松劲后手臂只会被重力往下拉，撑着它摆姿势时别松手太快。
+    """
+    v = 0.0 if loose else 1.0
+    ok = True
+    for chain in ("LArm", "RArm"):
+        try:
+            r.motion.setStiffnesses(chain, v)
+        except Exception:
+            ok = False
+    return ok
+
+
+def teach_down(r):
+    u"""示教模式：不自主 + 双臂松劲。
+
+    在 takeover 的基础上再做两件事：
+      1. 关呼吸 —— 不然躯干一直在轻微起伏，看着就像它自己在动
+      2. 双臂 stiffness = 0 —— 可以用手扶着摆姿势
+    腿 / 躯干 / 轮子仍然上劲，所以不会软倒。
+
+    这里刻意不改 ALAutonomousLife 的状态：文件头写着不能设 disabled，
+    实测会让机器人立刻 Crouch 待机、电机松劲；保持 interactive 更安全。
+    """
+    done = takeover(r)
+    if set_breath(r, False):
+        done.append(u"\u547c\u5438\u5df2\u5173")
+    if set_arms(r, True):
+        done.append(u"\u53cc\u81c2\u5df2\u677e\u52b2\uff0c\u53ef\u4ee5\u7528\u624b\u6446")
+    return done
 
 
 # ------------------------------------------------------------------ 机器人会话
@@ -865,7 +917,8 @@ class Robot(object):
         self.drive_at = 0.0
         self.drive_on = False
         self.drive_lock = threading.Lock()
-        self.mode = "manual"          # auto=自主生命接管 / manual=我们接管
+        self.mode = "manual"          # auto=自主 / manual=网页接管 / teach=示教（双臂松劲）
+        self.arms_loose = False       # 双臂是否处于松劲状态（示教模式下可手动摆姿势）
         self.last_error = ""
         self.log = []
         self._lock = threading.Lock()
@@ -896,6 +949,10 @@ class Robot(object):
             pass
 
     def disconnect(self):
+        # 松着劲就把连接断掉，手臂会一直是软的下垂状态，先上劲再走
+        if self.arms_loose and self.motion is not None:
+            set_arms(self, False)
+        self.arms_loose = False
         if self.cam is not None and self.cam_name:
             try:
                 self.cam.unsubscribe(self.cam_name)
@@ -959,6 +1016,7 @@ class Robot(object):
             "current": self.current,
             "driving": self.drive_on,
             "mode": self.mode,
+            "arms_loose": self.arms_loose,
             "life": "",
             "last_error": self.last_error,
             "battery": None,
@@ -1312,6 +1370,11 @@ class Robot(object):
                 label = a[1]
                 break
         try:
+            if self.arms_loose:
+                # 示教时手臂是松的，直接跑动作会因为无力而拖沓甚至不到位
+                set_arms(self, False)
+                self.arms_loose = False
+                self.push_log(u"\u6267\u884c\u52a8\u4f5c\u524d\u5148\u7ed9\u53cc\u81c2\u4e0a\u52b2")
             if aid != "rest":
                 try:
                     self.motion.wakeUp()
@@ -1419,17 +1482,18 @@ class Robot(object):
         if not still:
             self.drive_on = False
 
-    # -- 模式切换（自主 / 手动）--------------------------------------
+    # -- 模式切换（自主 / 手动 / 示教）-------------------------------
     def set_mode(self, mode):
-        u"""auto = 自主生命接管（自己转头、呼吸、跟人互动）
-           manual = 我们接管（背景动作全停，等网页指令）"""
+        u"""auto   = 自主生命接管（自己转头、呼吸、跟人互动）
+           manual = 我们接管（背景动作全停，等网页指令）
+           teach  = 示教（连呼吸都停，双臂松劲，可以用手扶着摆姿势）"""
         if not self.connected:
-            return False, u"还没连接机器人"
+            return False, u"\u8fd8\u6ca1\u8fde\u63a5\u673a\u5668\u4eba"
         if self.busy:
-            return False, u"动作执行中，先点「停下」"
+            return False, u"\u52a8\u4f5c\u6267\u884c\u4e2d\uff0c\u5148\u70b9\u300c\u505c\u4e0b\u300d"
         mode = str(mode or "").strip().lower()
-        if mode not in ("auto", "manual"):
-            return False, u"未知模式：%s" % mode
+        if mode not in ("auto", "manual", "teach"):
+            return False, u"\u672a\u77e5\u6a21\u5f0f\uff1a%s" % mode
         if mode == self.mode:
             return True, mode
         # 切换前先把底盘停稳，别带着残余速度进另一种模式
@@ -1441,17 +1505,41 @@ class Robot(object):
         except Exception:
             pass
         self.drive_on = False
+        # 离开示教模式时手臂必须先上劲，否则软着的胳膊会被后续动作甩到
+        if self.arms_loose and mode != "teach":
+            set_arms(self, False)
+            self.arms_loose = False
+            self.push_log(u"\u53cc\u81c2\u5df2\u4e0a\u52b2")
         if mode == "auto":
             restore_autonomy(self)
             set_security(self, 0.20, 0.10)
             self.mode = "auto"
-            self.push_log(u"已切到自主模式：机器人自己转头、呼吸、跟人互动")
+            self.push_log(u"\u5df2\u5207\u5230\u81ea\u4e3b\u6a21\u5f0f\uff1a\u673a\u5668\u4eba\u81ea\u5df1\u8f6c\u5934\u3001\u547c\u5438\u3001\u8ddf\u4eba\u4e92\u52a8")
+        elif mode == "teach":
+            teach_down(self)
+            set_security(self, 0.10, 0.05)
+            self.arms_loose = True
+            self.mode = "teach"
+            self.push_log(u"\u5df2\u5207\u5230\u793a\u6559\u6a21\u5f0f\uff1a\u81ea\u4e3b\u5168\u505c\u3001\u53cc\u81c2\u677e\u52b2\uff0c\u53ef\u4ee5\u7528\u624b\u6446\u59ff\u52bf")
         else:
+            set_breath(self, True)
             takeover(self)
             set_security(self, 0.10, 0.05)
             self.mode = "manual"
-            self.push_log(u"已切到手动模式：听网页指令")
+            self.push_log(u"\u5df2\u5207\u5230\u624b\u52a8\u6a21\u5f0f\uff1a\u542c\u7f51\u9875\u6307\u4ee4")
         return True, mode
+
+    # -- 双臂松劲 / 上劲（示教用）------------------------------------
+    def set_arm_stiff(self, loose):
+        if not self.connected:
+            return False, u"\u8fd8\u6ca1\u8fde\u63a5\u673a\u5668\u4eba"
+        if not set_arms(self, bool(loose)):
+            return False, u"\u8bbe\u7f6e\u5173\u8282\u521a\u5ea6\u5931\u8d25"
+        self.arms_loose = bool(loose)
+        self.push_log(u"\u53cc\u81c2\u5df2\u677e\u52b2\uff0c\u53ef\u4ee5\u7528\u624b\u6446\u59ff\u52bf"
+                      if loose else
+                      u"\u53cc\u81c2\u5df2\u4e0a\u52b2\uff0c\u9501\u5b9a\u5f53\u524d\u59ff\u52bf")
+        return True, u"ok"
 
     def say(self, text):
         if not self.connected:
@@ -1700,6 +1788,10 @@ class Handler(BaseHTTPRequestHandler):
         if p == "/api/mode":
             ok, msg = ROBOT.set_mode(body.get("mode"))
             return self._json({"ok": ok, "msg": msg, "mode": ROBOT.mode},
+                              200 if ok else 409)
+        if p == "/api/arms":
+            ok, msg = ROBOT.set_arm_stiff(bool(body.get("loose")))
+            return self._json({"ok": ok, "msg": msg, "arms_loose": ROBOT.arms_loose},
                               200 if ok else 409)
         if p == "/api/say":
             ok, msg = ROBOT.say(body.get("text"))

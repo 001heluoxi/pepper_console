@@ -196,7 +196,16 @@
   .modebtn{padding:11px 22px;font-size:13.5px;font-weight:600}
   .modebtn.on{background:rgba(61,220,151,.16);border-color:var(--green);color:#b9f5d9}
   .modebtn.auto.on{background:rgba(56,189,248,.16);border-color:var(--blue);color:#bfe9ff}
+  .modebtn.teach.on{background:rgba(245,183,74,.16);border-color:var(--amber);color:#ffe2b8}
   .mode-desc{font-size:11.5px;color:var(--muted);line-height:1.8;flex:1 1 260px}
+  .teach-row{
+    display:none;align-items:center;gap:9px;
+    margin-top:11px;padding-top:11px;border-top:1px solid var(--line);
+  }
+  .teach-row.on{display:flex}
+  .teach-row .mini{padding:7px 13px}
+  .teach-row .mini.on{background:rgba(245,183,74,.14);border-color:var(--amber);color:#ffe2b8}
+  .teach-row .cam-tip{margin-left:auto}
   #stMode b{font-weight:600}
 
   /* ---------- 手动控制 ---------- */
@@ -390,11 +399,17 @@
     </div>
     <div class="mode-body">
       <button id="btnManual" class="modebtn">手动模式</button>
+      <button id="btnTeach" class="modebtn teach">示教模式</button>
       <button id="btnAuto" class="modebtn auto">自主模式</button>
       <div class="mode-desc">
-        手动 = 网页全权接管，背景动作全停，等你的按钮和 WASD<br>
+        手动 = 网页接管，背景动作全停，等你的按钮和 WASD<br>
+        示教 = 更彻底：连呼吸都停，双臂松劲可以用手扶着摆姿势，只执行网页指令<br>
         自主 = 交回机器人：自己转头、呼吸、聆听、跟人互动（底盘仍听网页）
       </div>
+    </div>
+    <div class="teach-row" id="teachRow">
+      <button id="btnArm" class="mini">手臂松劲</button>
+      <span class="cam-tip" id="armInfo">双臂上劲 · 锁定姿势</span>
     </div>
   </section>
 
@@ -443,7 +458,8 @@
 let connected = false;
 let busy = false;
 let current = "";
-let mode = "manual";      // auto=机器人自主 / manual=网页接管
+let mode = "manual";      // auto=机器人自主 / manual=网页接管 / teach=示教（双臂松劲）
+let armsLoose = false;    // 示教模式下双臂是否已松劲
 let actionCount = -1;
 
 const $ = id => document.getElementById(id);
@@ -798,7 +814,8 @@ async function poll(){
     connected = s.connected;
     busy = s.busy;
     current = s.current || "";
-    mode = s.mode === "auto" ? "auto" : "manual";
+    mode = modeOf(s.mode);
+    armsLoose = !!s.arms_loose;
     syncModeUI();
 
     const dot = $("dot");
@@ -841,16 +858,34 @@ async function poll(){
 }
 
 /* ---------- 运行模式 ---------- */
+function modeOf(v){
+  return v === "auto" ? "auto" : (v === "teach" ? "teach" : "manual");
+}
+
 function syncModeUI(){
-  const m = mode === "auto" ? "auto" : "manual";
+  const m = mode;
+  const off = !connected || busy;
   $("btnManual").classList.toggle("on", connected && m === "manual");
+  $("btnTeach").classList.toggle("on", connected && m === "teach");
   $("btnAuto").classList.toggle("on", connected && m === "auto");
-  $("btnManual").disabled = !connected || busy;
-  $("btnAuto").disabled = !connected || busy;
+  $("btnManual").disabled = off;
+  $("btnTeach").disabled = off;
+  $("btnAuto").disabled = off;
+
+  /* 松紧控件只在示教模式下露出来，别的模式手臂必须是上劲的 */
+  $("teachRow").classList.toggle("on", connected && m === "teach");
+  const ab = $("btnArm");
+  ab.disabled = off || m !== "teach";
+  ab.textContent = armsLoose ? "手臂上劲" : "手臂松劲";
+  ab.classList.toggle("on", armsLoose);
+  $("armInfo").textContent = !connected ? "—"
+      : (armsLoose ? "双臂已松劲 · 可用手摆姿势" : "双臂上劲 · 锁定当前姿势");
+
   $("modeInfo").textContent = !connected ? "未连接"
-      : (busy ? "动作执行中" : (m === "auto" ? "自主运行中" : "手动接管"));
+      : (busy ? "动作执行中"
+      : (m === "auto" ? "自主运行中" : (m === "teach" ? "示教 · 只执行指令" : "手动接管")));
   $("stMode").innerHTML = !connected ? "模式 —"
-      : "模式 <b>" + (m === "auto" ? "自主" : "手动") + "</b>";
+      : "模式 <b>" + ({auto:"自主", teach:"示教", manual:"手动"}[m] || "手动") + "</b>";
 }
 
 async function setMode(m){
@@ -858,9 +893,23 @@ async function setMode(m){
   try {
     const r = await api("/api/mode", {mode: m});
     if (!r.ok){ toast(r.msg || "切换失败", true); return; }
-    mode = r.mode === "auto" ? "auto" : "manual";
+    mode = modeOf(r.mode);
     syncModeUI();
-    toast(mode === "auto" ? "已切到自主模式" : "已切到手动模式");
+    toast(mode === "auto" ? "已切到自主模式"
+        : (mode === "teach" ? "已切到示教模式：双臂已松劲，可以用手摆姿势" : "已切到手动模式"));
+    poll();
+  } catch(e){ toast("请求失败：" + e.message, true); }
+}
+
+async function toggleArms(){
+  if (!connected){ toast("请先连接机器人", true); return; }
+  if (mode !== "teach"){ toast("先切到示教模式", true); return; }
+  try {
+    const r = await api("/api/arms", {loose: !armsLoose});
+    if (!r.ok){ toast(r.msg || "切换失败", true); return; }
+    armsLoose = !!r.arms_loose;
+    syncModeUI();
+    toast(armsLoose ? "双臂已松劲，扶着手臂摆姿势吧" : "双臂已上劲，姿势已锁住");
     poll();
   } catch(e){ toast("请求失败：" + e.message, true); }
 }
@@ -1006,7 +1055,9 @@ async function clearMap(){
 
 $("btnCamPlay").addEventListener("click", camToggle);
 $("btnManual").addEventListener("click", () => setMode("manual"));
+$("btnTeach").addEventListener("click", () => setMode("teach"));
 $("btnAuto").addEventListener("click", () => setMode("auto"));
+$("btnArm").addEventListener("click", toggleArms);
 syncModeUI();
 $("btnCamShot").addEventListener("click", camShot);
 document.querySelectorAll(".cam-tab").forEach(b => {
