@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>Pepper from Choregraphe meshes</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #eceae4; overflow: hidden; }
+  canvas { display: block; }
+  #info {
+    position: absolute; left: 14px; top: 12px; z-index: 5;
+    font: 12px/1.6 ui-sans-serif, system-ui, sans-serif; color: #3a3a36;
+    background: rgba(255,255,255,.72); padding: 8px 12px; border-radius: 8px;
+  }
+  #info b { font-weight: 500; }
+</style>
+</head>
+<body>
+<div id="info"><b>Pepper</b> — OGRE meshes 转 GLB，按 pepper.urdf 骨架组装<br><span id="stat">加载中…</span></div>
+<script>
+  const _st = () => document.getElementById('stat');
+  window.addEventListener('error', e => { _st().textContent = 'ERR: ' + (e.message || e.error); });
+  window.addEventListener('unhandledrejection', e => { _st().textContent = 'REJ: ' + (e.reason && e.reason.message || e.reason); });
+</script>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three169/three.module.js", "three/addons/": "./vendor/three169/jsm/" } }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+renderer.setPixelRatio(1);
+renderer.setSize(innerWidth, innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xeceae4);
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+
+const camera = new THREE.PerspectiveCamera(32, innerWidth / innerHeight, 0.05, 40);
+camera.position.set(1.55, 0.95, 2.15);
+camera.lookAt(0, 0.5, 0);
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x9a9a90, 1.15));
+const key = new THREE.DirectionalLight(0xffffff, 2.1);
+key.position.set(2.2, 3.2, 2.4);
+scene.add(key);
+const fill = new THREE.DirectionalLight(0xffffff, 0.85);
+fill.position.set(-2.4, 1.2, -1.8);
+scene.add(fill);
+
+const MAP = {
+  base_link_fixedjoint: 'Torso',
+  HeadYaw: 'HeadYaw', HeadPitch: 'HeadPitch',
+  HipRoll: 'HipRoll', HipPitch: 'HipPitch', KneePitch: 'KneePitch',
+  LShoulderPitch: 'LShoulderPitch', LShoulderRoll: 'LShoulderRoll',
+  LElbowYaw: 'LElbowYaw', LElbowRoll: 'LElbowRoll', LWristYaw: 'LWristYaw',
+  RShoulderPitch: 'RShoulderPitch', RShoulderRoll: 'RShoulderRoll',
+  RElbowYaw: 'RElbowYaw', RElbowRoll: 'RElbowRoll', RWristYaw: 'RWristYaw',
+  WheelB: 'Wheel', WheelFL: 'Wheel', WheelFR: 'Wheel'
+};
+
+const STAND = {
+  HeadPitch: -0.18,
+  LShoulderPitch: 1.40, RShoulderPitch: 1.40,
+  LShoulderRoll: 0.10, RShoulderRoll: -0.10,
+  LElbowYaw: 0.22, RElbowYaw: -0.22,
+  LElbowRoll: -0.42, RElbowRoll: 0.42,
+  LWristYaw: 0, RWristYaw: 0,
+  HipPitch: -0.15, KneePitch: 0.02, HipRoll: 0
+};
+
+const loader = new GLTFLoader();
+const files = [...new Set(Object.values(MAP))];
+const cache = {};
+const stat = document.getElementById('stat');
+
+try {
+  const skel = await (await fetch('./assets/skeleton.json')).json();
+
+  let done = 0;
+  await Promise.all(files.map(f => new Promise((res, rej) => {
+    loader.load(('./assets/juliette/' + f + '.glb'), g => {
+      cache[f] = g.scene;
+      stat.textContent = `已加载 ${++done}/${files.length} 个部件`;
+      res();
+    }, undefined, rej);
+  })));
+
+  const root = new THREE.Group();
+  root.rotation.x = -Math.PI / 2;
+  scene.add(root);
+
+  const groups = {};
+  let meshCount = 0;
+
+  function attach(jointName, parentGroup) {
+    const file = MAP[jointName];
+    if (!file || !cache[file]) return;
+    const src = cache[file];
+    const inst = src.clone(true);
+    inst.traverse(o => {
+      if (o.isMesh) {
+        o.geometry = o.geometry;
+        meshCount++;
+      }
+    });
+    parentGroup.add(inst);
+  }
+
+  function build(linkName, parentObj, depth) {
+    if (depth > 12) return;
+    for (const j of skel.joints) {
+      if (j.parent !== linkName) continue;
+      const jg = new THREE.Group();
+      jg.name = j.child;
+      jg.position.set(j.xyz[0], j.xyz[1], j.xyz[2]);
+      jg.rotation.order = 'ZYX';
+      jg.rotation.set(j.rpy[0], j.rpy[1], j.rpy[2]);
+      if (STAND[j.name]) {
+        const ax = new THREE.Vector3(j.axis[0], j.axis[1], j.axis[2]).normalize();
+        jg.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(ax, STAND[j.name]));
+      }
+      parentObj.add(jg);
+      attach(j.name, jg);
+      groups[j.child] = jg;
+      build(j.child, jg, depth + 1);
+    }
+  }
+
+  const rootLink = skel.roots[0];
+  const rootGroup = new THREE.Group();
+  rootGroup.name = rootLink;
+  root.add(rootGroup);
+  groups[rootLink] = rootGroup;
+  build(rootLink, rootGroup, 0);
+
+  let box = new THREE.Box3().setFromObject(root);
+  root.position.y -= box.min.y;
+  box = new THREE.Box3().setFromObject(root);
+  const size = box.getSize(new THREE.Vector3());
+  const center = box.getCenter(new THREE.Vector3());
+  const H = Math.max(size.y, 1.2);
+  const D = H * 2.3;
+  stat.innerHTML = `部件 ${files.length} · mesh 实例 ${meshCount}<br>包围盒 ${size.x.toFixed(2)} × ${size.y.toFixed(2)} × ${size.z.toFixed(2)} m`;
+
+  const VIEW = {
+    front: [center.x + D * 0.98, center.y, center.z + 0.02],
+    side: [center.x + 0.02, center.y, center.z + D * 0.98],
+    back: [center.x - D * 0.98, center.y, center.z + 0.02],
+    head: [center.x + D * 0.34, center.y + H * 0.36, center.z + D * 0.40]
+  };
+  const v = new URLSearchParams(location.search).get('view') || 'q';
+  camera.fov = v === 'head' ? 24 : 30;
+  camera.updateProjectionMatrix();
+  if (VIEW[v]) {
+    camera.position.set(...VIEW[v]);
+    camera.lookAt(center.x, v === 'head' ? center.y + H * 0.34 : center.y, center.z);
+  } else {
+    camera.position.set(center.x + D * 0.62, center.y + H * 0.12, center.z + D * 0.76);
+    camera.lookAt(center);
+  }
+
+  renderer.setAnimationLoop(() => renderer.render(scene, camera));
+  renderer.render(scene, camera);
+  window.__ready = true;
+} catch (e) {
+  stat.textContent = 'ERROR: ' + e.message;
+  console.error(e);
+  window.__error = String(e);
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,1979 @@
+{
+ "roots": [
+  "base_link"
+ ],
+ "links": [
+  "BumperB_frame",
+  "BumperFL_frame",
+  "BumperFR_frame",
+  "CameraBottom_frame",
+  "CameraBottom_optical_frame",
+  "CameraDepth_frame",
+  "CameraDepth_optical_frame",
+  "CameraTop_frame",
+  "CameraTop_optical_frame",
+  "ChestButton_frame",
+  "Head",
+  "HeadTouchFront_frame",
+  "HeadTouchMiddle_frame",
+  "HeadTouchRear_frame",
+  "Hip",
+  "ImuBaseAccelerometer_frame",
+  "ImuBaseGyrometer_frame",
+  "ImuTorsoAccelerometer_frame",
+  "ImuTorsoGyrometer_frame",
+  "LBicep",
+  "LElbow",
+  "LFinger11_link",
+  "LFinger12_link",
+  "LFinger13_link",
+  "LFinger21_link",
+  "LFinger22_link",
+  "LFinger23_link",
+  "LFinger31_link",
+  "LFinger32_link",
+  "LFinger33_link",
+  "LFinger41_link",
+  "LFinger42_link",
+  "LFinger43_link",
+  "LForeArm",
+  "LHandTouchBack_frame",
+  "LShoulder",
+  "LSpeaker_frame",
+  "LThumb1_link",
+  "LThumb2_link",
+  "Neck",
+  "Pelvis",
+  "RBicep",
+  "RElbow",
+  "RFinger11_link",
+  "RFinger12_link",
+  "RFinger13_link",
+  "RFinger21_link",
+  "RFinger22_link",
+  "RFinger23_link",
+  "RFinger31_link",
+  "RFinger32_link",
+  "RFinger33_link",
+  "RFinger41_link",
+  "RFinger42_link",
+  "RFinger43_link",
+  "RForeArm",
+  "RHandTouchBack_frame",
+  "RShoulder",
+  "RSpeaker_frame",
+  "RThumb1_link",
+  "RThumb2_link",
+  "ShovelLaser_frame",
+  "SonarBack_frame",
+  "SonarFront_frame",
+  "SurroundingFrontLaser_device_frame",
+  "SurroundingFrontLaser_frame",
+  "SurroundingLeftLaser_device_frame",
+  "SurroundingLeftLaser_frame",
+  "SurroundingRightLaser_device_frame",
+  "SurroundingRightLaser_frame",
+  "Tablet_frame",
+  "Tibia",
+  "VerticalLeftLaser_frame",
+  "VerticalRightLaser_frame",
+  "WheelB_link",
+  "WheelFL_link",
+  "WheelFR_link",
+  "base_footprint",
+  "base_link",
+  "l_gripper",
+  "l_wrist",
+  "r_gripper",
+  "r_wrist",
+  "torso"
+ ],
+ "joints": [
+  {
+   "name": "HeadYaw",
+   "type": "revolute",
+   "parent": "torso",
+   "child": "Neck",
+   "xyz": [
+    -0.038,
+    0.0,
+    0.1699
+   ],
+   "rpy": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "limit": {
+    "lower": -2.08567,
+    "upper": 2.08567
+   }
+  },
+  {
+   "name": "HeadPitch",
+   "type": "revolute",
+   "parent": "Neck",
+   "child": "Head",
+   "xyz": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rpy": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "limit": {
+    "lower": -0.706858,
+    "upper": 0.637045
+   }
+  },
+  {
+   "name": "HipRoll",
+   "type": "revolute",
+   "parent": "torso",
+   "child": "Hip",
+   "xyz": [
+    2e-05,
+    0.0,
+    -0.139
+   ],
+   "rpy": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "limit": {
+    "lower": -0.514872,
+    "upper": 0.514872
+   }
+  },
+  {
+   "name": "HipPitch",
+   "type": "revolute",
+   "parent": "Hip",
+   "child": "Pelvis",
+   "xyz": [
+    0.0,
+    0.0,
+    -0.079
+   ],
+   "rpy": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "limit": {
+    "lower": -1.03847,
+    "upper": 1.03847
+   }
+  },
+  {
+   "name": "KneePitch",
+   "type": "revolute",
+   "parent": "Pelvis",
+   "child": "Tibia",
+   "xyz": [
+    0.0,
+    0.0,
+    -0.268
+   ],
+   "rpy": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "limit": {
+    "lower": -0.514872,
+    "upper": 0.514872
+   }
+  },
+  {
+   "name": "base_footprint_joint",
+   "type": "fixed",
+   "parent": "Tibia",
+   "child": "base_footprint",
+   "xyz": [
+    0.0,
+    0.0,
+    -0.334
+   ],
+   "rpy": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": [
+    0,
+    0,
+    1
+   ],
+   "limit": {}
+  },
+  {
+   "name": "base_link_fixedjoint",
+   "type": "fixed",
+   "parent": "base_link",
+   "child": "torso",
+   "xyz": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rpy": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "limit": {}
+  },
+  {
+   "name": "LShoulderPitch",
+   "type": "revolute",
+   "parent": "torso",
+   "child": "LShoulder",
+   "xyz": [
+    -0.057,
+    0.14974,
+    0.08682
+   ],
+   "rpy": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "limit": {
+    "lower": -2.08567,
+    "upper": 2.08567
+   }
+  },
+  {
+   "name": "LShoulderRoll",
+   "type": "revolute",
+   "parent": "LShoulder",
+   "child": "LBicep",
+   "xyz": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rpy": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "limit": {
+    "lower": 0.00872665,
+    "upper": 1.56207
+   }
+  },
+  {
+   "name": "LElbowYaw",
+   "type": "revolute",
+   "parent": "LBicep",
+   "child": "LElbow",
+   "xyz": [
+    0.1812,
+    0.015,
+    0.00013
+   ],
+   "rpy": [
+    0.0,
+    -0.157079,
+    0.0
+   ],
+   "axis": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "limit": {
+    "lower": -2.08567,
+    "upper": 2.08567
+   }
+  },
+  {
+   "name": "LElbowRoll",
+   "type": "revolute",
+   "parent": "LElbow",
+   "child": "LForeArm",
+   "xyz": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rpy": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "limit": {
+    "lower": -1.56207,
+    "upper": -0.00872665
+   }
+  },
+  {
+   "name": "LWristYaw",
+   "type": "revolute",
+   "parent": "LForeArm",
+   "child": "l_wrist",
+   "xyz": [
+    0.15,
+    0.0,
+    0.0
+   ],
+   "rpy": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "limit": {
+    "lower": -1.82387,
+    "upper": 1.82387
+   }
+  },
+  {
+   "name": "LHand",
+   "type": "revolute",
+   "parent": "l_wrist",
+   "child": "l_gripper",
+   "xyz": [
+    0.025,
+    0.0,
+    0.0
+   ],
+   "rpy": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "limit": {
+    "lower": 0.02,
+    "upper": 0.98
+   }
+  },
+  {
+   "name": "RShoulderPitch",
+   "type": "revolute",
+   "parent": "torso",
+   "child": "RShoulder",
+   "xyz": [
+    -0.057,
+    -0.14974,
+    0.08682
+   ],
+   "rpy": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "limit": {
+    "lower": -2.08567,
+    "upper": 2.08567
+   }
+  },
+  {
+   "name": "RShoulderRoll",
+   "type": "revolute",
+   "parent": "RShoulder",
+   "child": "RBicep",
+   "xyz": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rpy": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "limit": {
+    "lower": -1.56207,
+    "upper": -0.00872665
+   }
+  },
+  {
+   "name": "RElbowYaw",
+   "type": "revolute",
+   "parent": "RBicep",
+   "child": "RElbow",
+   "xyz": [
+    0.1812,
+    -0.015,
+    0.00013
+   ],
+   "rpy": [
+    0.0,
+    -0.157079,
+    0.0
+   ],
+   "axis": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "limit": {
+    "lower": -2.08567,
+    "upper": 2.08567
+   }
+  },
+  {
+   "name": "RElbowRoll",
+   "type": "revolute",
+   "parent": "RElbow",
+   "child": "RForeArm",
+   "xyz": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rpy": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "limit": {
+    "lower": 0.00872665,
+    "upper": 1.56207
+   }
+  },
+  {
+   "name": "RWristYaw",
+   "type": "revolute",
+   "parent": "RForeArm",
+   "child": "r_wrist",
+   "xyz": [
+    0.15,
+    0.0,
+    0.0
+   ],
+   "rpy": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "limit": {
+    "lower": -1.82387,
+    "upper": 1.82387
+   }
+  },
+  {
+   "name": "RHand",
+   "type": "revolute",
+   "parent": "r_wrist",
+   "child": "r_gripper",
+   "xyz": [
+    0.025,
+    0.0,
+    0.0
+   ],
+   "rpy": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "limit": {
+    "lower": 0.02,
+    "upper": 0.98
+   }
+  },
+  {
+   "name": "Sonar/Back_sensor_fixedjoint",
+   "type": "fixed",
+   "parent": "Tibia",
+   "child": "SonarBack_frame",
+   "xyz": [
+    -0.0718,
+    0.0,
+    -0.0534
+   ],
+   "rpy": [
+    -1.81761e-08,
+    -0.209438,
+    -3.14159
+   ],
+   "axis": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "limit": {}
+  },
+  {
+   "name": "CameraBottom_optical_frame_fixedjoint",
+   "type": "fixed",
+   "parent": "CameraBottom_frame",
+   "child": "CameraBottom_optical_frame",
+   "xyz": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rpy": [
+    -1.57079632679,
+    0.0,
+    -1.57079632679
+   ],
+   "axis": [
+    0,
+    0,
+    1
+   ],
+   "limit": {}
+  },
+  {
+   "name": "CameraDepth_optical_frame_fixedjoint",
+   "type": "fixed",
+   "parent": "CameraDepth_frame",
+   "child": "CameraDepth_optical_frame",
+   "xyz": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rpy": [
+    -1.57079632679,
+    0.0,
+    -1.57079632679
+   ],
+   "axis": [
+    0,
+    0,
+    1
+   ],
+   "limit": {}
+  },
+  {
+   "name": "LHand/Touch/Back_sensor_fixedjoint",
+   "type": "fixed",
+   "parent": "l_wrist",
+   "child": "LHandTouchBack_frame",
+   "xyz": [
+    0.0523,
+    0.0,
+    0.0304
+   ],
+   "rpy": [
+    1.5708,
+    -1.5708,
+    -3.14159
+   ],
+   "axis": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "limit": {}
+  },
+  {
+   "name": "LaserSensor/VerticalLeft_sensor_fixedjoint",
+   "type": "fixed",
+   "parent": "Tibia",
+   "child": "VerticalLeftLaser_frame",
+   "xyz": [
+    0.0562,
+    0.0,
+    -0.0692
+   ],
+   "rpy": [
+    0.0,
+    0.349044,
+    0.0
+   ],
+   "axis": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "limit": {}
+  },
+  {
+   "name": "LaserSensor/Front_sensor_fixedjoint",
+   "type": "fixed",
+   "parent": "Tibia",
+   "child": "SurroundingFrontLaser_device_frame",
+   "xyz": [
+    0.0562,
+    0.0,
+    -0.0692
+   ],
+   "rpy": [
+    0.0,
+    0.349044,
+    0.0
+   ],
+   "axis": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "limit": {}
+  },
+  {
+   "name": "Bumper/Back_sensor_fixedjoint",
+   "type": "fixed",
+   "parent": "Tibia",
+   "child": "BumperB_frame",
+   "xyz": [
+    -0.251,
+    0.0,
+    -0.264
+   ],
+   "rpy": [
+    0.0,
+    0.0,
+    -3.14159
+   ],
+   "axis": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "limit": {}
+  },
+  {
+   "name": "LaserSensor/Left_projected_sensor_fixedjoint",
+   "type": "fixed",
+   "parent": "Tibia",
+   "child": "SurroundingLeftLaser_frame",
+   "xyz": [
+    -0.018,
+    0.0899,
+    -0.334
+   ],
+   "rpy": [
+    0.0,
+    0.0,
+    1.75728
+   ],
+   "axis": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "limit": {}
+  },
+  {
+   "name": "LaserSensor/Shovel_sensor_fixedjoint",
+   "type": "fixed",
+   "parent": "Tibia",
+   "child": "ShovelLaser_frame",
+   "xyz": [
+    0.0562,
+    0.0,
+    -0.0692
+   ],
+   "rpy": [
+    0.0,
+    0.349044,
+    0.0
+   ],
+   "axis": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "limit": {}
+  },
+  {
+   "name": "Accelerometer_sensor_fixedjoint",
+   "type": "fixed",
+   "parent": "torso",
+   "child": "ImuTorsoAccelerometer_frame",
+   "xyz": [
+    0.00239,
+    -0.03575,
+    0.00626
+   ],
+   "rpy": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "limit": {}
+  },
+  {
+   "name": "CameraTop_sensor_fixedjoint",
+   "type": "fixed",
+   "parent": "Head",
+   "child": "CameraTop_frame",
+   "xyz": [
+    0.0868,
+    0.0,
+    0.1631
+   ],
+   "rpy": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "limit": {}
+  },
+  {
+   "name": "LaserSensor/Right_sensor_fixedjoint",
+   "type": "fixed",
+   "parent": "Tibia",
+   "child": "SurroundingRightLaser_device_frame",
+   "xyz": [
+    -0.018,
+    -0.0899,
+    -0.0759
+   ],
+   "rpy": [
+    4.08851e-07,
+    0.191857,
+    -1.60746
+   ],
+   "axis": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "limit": {}
+  },
+  {
+   "name": "SpeakerLeft_sensor_fixedjoint",
+   "type": "fixed",
+   "parent": "Head",
+   "child": "LSpeaker_frame",
+   "xyz": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rpy": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "limit": {}
+  },
+  {
+   "name": "RHand/Touch/Back_sensor_fixedjoint",
+   "type": "fixed",
+   "parent": "r_wrist",
+   "child": "RHandTouchBack_frame",
+   "xyz": [
+    0.0523,
+    0.0,
+    0.0304
+   ],
+   "rpy": [
+    1.5708,
+    -1.5708,
+    -3.14159
+   ],
+   "axis": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "limit": {}
+  },
+  {
+   "name": "GyrometerBase_sensor_fixedjoint",
+   "type": "fixed",
+   "parent": "Tibia",
+   "child": "ImuBaseGyrometer_frame",
+   "xyz": [
+    0.0,
+    0.0,
+    -0.3
+   ],
+   "rpy": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "limit": {}
+  },
+  {
+   "name": "LaserSensor/Left_sensor_fixedjoint",
+   "type": "fixed",
+   "parent": "Tibia",
+   "child": "SurroundingLeftLaser_device_frame",
+   "xyz": [
+    -0.018,
+    0.0899,
+    -0.0759
+   ],
+   "rpy": [
+    8.34035e-09,
+    0.191982,
+    1.5708
+   ],
+   "axis": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "limit": {}
+  },
+  {
+   "name": "CameraDepth_sensor_fixedjoint",
+   "type": "fixed",
+   "parent": "Head",
+   "child": "CameraDepth_frame",
+   "xyz": [
+    0.05138,
+    0.039,
+    0.1194
+   ],
+   "rpy": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "limit": {}
+  },
+  {
+   "name": "LaserSensor/Right_projected_sensor_fixedjoint",
+   "type": "fixed",
+   "parent": "Tibia",
+   "child": "SurroundingRightLaser_frame",
+   "xyz": [
+    -0.018,
+    -0.0899,
+    -0.334
+   ],
+   "rpy": [
+    0.0,
+    0.0,
+    -1.75728
+   ],
+   "axis": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "limit": {}
+  },
+  {
+   "name": "Head/Touch/Front_sensor_fixedjoint",
+   "type": "fixed",
+   "parent": "Head",
+   "child": "HeadTouchFront_frame",
+   "xyz": [
+    0.028175,
+    0.0,
+    0.21267
+   ],
+   "rpy": [
+    0.0,
+    0.20944,
+    0.0
+   ],
+   "axis": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "limit": {}
+  },
+  {
+   "name": "LaserSensor/VerticalRight_sensor_fixedjoint",
+   "type": "fixed",
+   "parent": "Tibia",
+   "child": "VerticalRightLaser_frame",
+   "xyz": [
+    0.0562,
+    0.0,
+    -0.0692
+   ],
+   "rpy": [
+    0.0,
+    0.349044,
+    0.0
+   ],
+   "axis": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "limit": {}
+  },
+  {
+   "name": "Sonar/Front_sensor_fixedjoint",
+   "type": "fixed",
+   "parent": "Tibia",
+   "child": "SonarFront_frame",
+   "xyz": [
+    0.0699,
+    0.0,
+    -0.1023
+   ],
+   "rpy": [
+    0.0,
+    -0.322858,
+    0.0
+   ],
+   "axis": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "limit": {}
+  },
+  {
+   "name": "Bumper/FrontLeft_sensor_fixedjoint",
+   "type": "fixed",
+   "parent": "Tibia",
+   "child": "BumperFL_frame",
+   "xyz": [
+    0.129,
+    0.227,
+    -0.264
+   ],
+   "rpy": [
+    0.0,
+    0.0,
+    0.48886
+   ],
+   "axis": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "limit": {}
+  },
+  {
+   "name": "CameraBottom_sensor_fixedjoint",
+   "type": "fixed",
+   "parent": "Head",
+   "child": "CameraBottom_frame",
+   "xyz": [
+    0.0936,
+    0.0,
+    0.0616
+   ],
+   "rpy": [
+    0.0,
+    0.698132,
+    0.0
+   ],
+   "axis": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "limit": {}
+  },
+  {
+   "name": "CameraTop_optical_frame_fixedjoint",
+   "type": "fixed",
+   "parent": "CameraTop_frame",
+   "child": "CameraTop_optical_frame",
+   "xyz": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rpy": [
+    -1.57079632679,
+    0.0,
+    -1.57079632679
+   ],
+   "axis": [
+    0,
+    0,
+    1
+   ],
+   "limit": {}
+  },
+  {
+   "name": "AccelerometerBase_sensor_fixedjoint",
+   "type": "fixed",
+   "parent": "Tibia",
+   "child": "ImuBaseAccelerometer_frame",
+   "xyz": [
+    0.0,
+    0.0,
+    -0.3
+   ],
+   "rpy": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "limit": {}
+  },
+  {
+   "name": "Gyrometer_sensor_fixedjoint",
+   "type": "fixed",
+   "parent": "torso",
+   "child": "ImuTorsoGyrometer_frame",
+   "xyz": [
+    0.00204,
+    -0.03491,
+    -0.00959
+   ],
+   "rpy": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "limit": {}
+  },
+  {
+   "name": "Tablet_sensor_fixedjoint",
+   "type": "fixed",
+   "parent": "torso",
+   "child": "Tablet_frame",
+   "xyz": [
+    0.0839249,
+    0.0,
+    0.06251
+   ],
+   "rpy": [
+    0.0,
+    -0.523599,
+    0.0
+   ],
+   "axis": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "limit": {}
+  },
+  {
+   "name": "Head/Touch/Rear_sensor_fixedjoint",
+   "type": "fixed",
+   "parent": "Head",
+   "child": "HeadTouchRear_frame",
+   "xyz": [
+    -0.03376,
+    0.0,
+    0.21052
+   ],
+   "rpy": [
+    0.0,
+    -0.314159,
+    0.0
+   ],
+   "axis": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "limit": {}
+  },
+  {
+   "name": "Bumper/FrontRight_sensor_fixedjoint",
+   "type": "fixed",
+   "parent": "Tibia",
+   "child": "BumperFR_frame",
+   "xyz": [
+    0.129,
+    -0.227,
+    -0.264
+   ],
+   "rpy": [
+    0.0,
+    0.0,
+    -0.48886
+   ],
+   "axis": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "limit": {}
+  },
+  {
+   "name": "LaserSensor/Front_projected_sensor_fixedjoint",
+   "type": "fixed",
+   "parent": "Tibia",
+   "child": "SurroundingFrontLaser_frame",
+   "xyz": [
+    0.0562,
+    0.0,
+    -0.334
+   ],
+   "rpy": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "limit": {}
+  },
+  {
+   "name": "ChestBoard/Button_sensor_fixedjoint",
+   "type": "fixed",
+   "parent": "torso",
+   "child": "ChestButton_frame",
+   "xyz": [
+    0.049871,
+    0.001588,
+    0.055163
+   ],
+   "rpy": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "limit": {}
+  },
+  {
+   "name": "SpeakerRight_sensor_fixedjoint",
+   "type": "fixed",
+   "parent": "Head",
+   "child": "RSpeaker_frame",
+   "xyz": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rpy": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "limit": {}
+  },
+  {
+   "name": "Head/Touch/Middle_sensor_fixedjoint",
+   "type": "fixed",
+   "parent": "Head",
+   "child": "HeadTouchMiddle_frame",
+   "xyz": [
+    0.0041,
+    0.0,
+    0.2159
+   ],
+   "rpy": [
+    0.0,
+    -0.0349066,
+    0.0
+   ],
+   "axis": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "limit": {}
+  },
+  {
+   "name": "RFinger41",
+   "type": "continuous",
+   "parent": "r_wrist",
+   "child": "RFinger41_link",
+   "xyz": [
+    0.074,
+    -0.0309,
+    0.0
+   ],
+   "rpy": [
+    1.74402,
+    1.04064,
+    -0.0683394
+   ],
+   "axis": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "limit": {}
+  },
+  {
+   "name": "LFinger42",
+   "type": "continuous",
+   "parent": "LFinger41_link",
+   "child": "LFinger42_link",
+   "xyz": [
+    0.018,
+    0.0,
+    0.0
+   ],
+   "rpy": [
+    0.0,
+    0.0,
+    -1.0472
+   ],
+   "axis": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "limit": {}
+  },
+  {
+   "name": "RFinger11",
+   "type": "continuous",
+   "parent": "r_wrist",
+   "child": "RFinger11_link",
+   "xyz": [
+    0.0821,
+    0.0268,
+    0.004
+   ],
+   "rpy": [
+    1.39757,
+    1.04064,
+    0.0334335
+   ],
+   "axis": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "limit": {}
+  },
+  {
+   "name": "RFinger12",
+   "type": "continuous",
+   "parent": "RFinger11_link",
+   "child": "RFinger12_link",
+   "xyz": [
+    0.018,
+    0.0,
+    0.0
+   ],
+   "rpy": [
+    0.0,
+    0.0,
+    -1.0472
+   ],
+   "axis": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "limit": {}
+  },
+  {
+   "name": "LFinger33",
+   "type": "continuous",
+   "parent": "LFinger32_link",
+   "child": "LFinger33_link",
+   "xyz": [
+    0.018,
+    0.0,
+    0.0
+   ],
+   "rpy": [
+    0.0,
+    0.0,
+    -1.0472
+   ],
+   "axis": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "limit": {}
+  },
+  {
+   "name": "RFinger31",
+   "type": "continuous",
+   "parent": "r_wrist",
+   "child": "RFinger31_link",
+   "xyz": [
+    0.0833,
+    -0.0123,
+    0.004
+   ],
+   "rpy": [
+    1.67523,
+    1.04483,
+    0.029316
+   ],
+   "axis": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "limit": {}
+  },
+  {
+   "name": "LFinger21",
+   "type": "continuous",
+   "parent": "l_wrist",
+   "child": "LFinger21_link",
+   "xyz": [
+    0.0873,
+    -0.0073,
+    0.006
+   ],
+   "rpy": [
+    1.5708,
+    1.0472,
+    -0.061086
+   ],
+   "axis": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "limit": {}
+  },
+  {
+   "name": "RFinger32",
+   "type": "continuous",
+   "parent": "RFinger31_link",
+   "child": "RFinger32_link",
+   "xyz": [
+    0.018,
+    0.0,
+    0.0
+   ],
+   "rpy": [
+    0.0,
+    0.0,
+    -1.0472
+   ],
+   "axis": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "limit": {}
+  },
+  {
+   "name": "LFinger13",
+   "type": "continuous",
+   "parent": "LFinger12_link",
+   "child": "LFinger13_link",
+   "xyz": [
+    0.018,
+    0.0,
+    0.0
+   ],
+   "rpy": [
+    0.0,
+    0.0,
+    -1.0472
+   ],
+   "axis": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "limit": {}
+  },
+  {
+   "name": "LFinger32",
+   "type": "continuous",
+   "parent": "LFinger31_link",
+   "child": "LFinger32_link",
+   "xyz": [
+    0.018,
+    0.0,
+    0.0
+   ],
+   "rpy": [
+    0.0,
+    0.0,
+    -1.0472
+   ],
+   "axis": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "limit": {}
+  },
+  {
+   "name": "LFinger11",
+   "type": "continuous",
+   "parent": "l_wrist",
+   "child": "LFinger11_link",
+   "xyz": [
+    0.0821,
+    -0.0268,
+    0.004
+   ],
+   "rpy": [
+    1.74402,
+    1.04064,
+    -0.0334335
+   ],
+   "axis": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "limit": {}
+  },
+  {
+   "name": "RFinger22",
+   "type": "continuous",
+   "parent": "RFinger21_link",
+   "child": "RFinger22_link",
+   "xyz": [
+    0.018,
+    0.0,
+    0.0
+   ],
+   "rpy": [
+    0.0,
+    0.0,
+    -1.0472
+   ],
+   "axis": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "limit": {}
+  },
+  {
+   "name": "RFinger13",
+   "type": "continuous",
+   "parent": "RFinger12_link",
+   "child": "RFinger13_link",
+   "xyz": [
+    0.018,
+    0.0,
+    0.0
+   ],
+   "rpy": [
+    0.0,
+    0.0,
+    -1.0472
+   ],
+   "axis": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "limit": {}
+  },
+  {
+   "name": "LFinger22",
+   "type": "continuous",
+   "parent": "LFinger21_link",
+   "child": "LFinger22_link",
+   "xyz": [
+    0.018,
+    0.0,
+    0.0
+   ],
+   "rpy": [
+    0.0,
+    0.0,
+    -1.0472
+   ],
+   "axis": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "limit": {}
+  },
+  {
+   "name": "RFinger21",
+   "type": "continuous",
+   "parent": "r_wrist",
+   "child": "RFinger21_link",
+   "xyz": [
+    0.0873,
+    0.0073,
+    0.006
+   ],
+   "rpy": [
+    1.5708,
+    1.0472,
+    0.061086
+   ],
+   "axis": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "limit": {}
+  },
+  {
+   "name": "LFinger41",
+   "type": "continuous",
+   "parent": "l_wrist",
+   "child": "LFinger41_link",
+   "xyz": [
+    0.074,
+    0.0309,
+    0.0
+   ],
+   "rpy": [
+    1.39757,
+    1.04064,
+    0.0683394
+   ],
+   "axis": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "limit": {}
+  },
+  {
+   "name": "LFinger12",
+   "type": "continuous",
+   "parent": "LFinger11_link",
+   "child": "LFinger12_link",
+   "xyz": [
+    0.018,
+    0.0,
+    0.0
+   ],
+   "rpy": [
+    0.0,
+    0.0,
+    -1.0472
+   ],
+   "axis": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "limit": {}
+  },
+  {
+   "name": "RFinger23",
+   "type": "continuous",
+   "parent": "RFinger22_link",
+   "child": "RFinger23_link",
+   "xyz": [
+    0.018,
+    0.0,
+    0.0
+   ],
+   "rpy": [
+    0.0,
+    0.0,
+    -1.0472
+   ],
+   "axis": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "limit": {}
+  },
+  {
+   "name": "LFinger23",
+   "type": "continuous",
+   "parent": "LFinger22_link",
+   "child": "LFinger23_link",
+   "xyz": [
+    0.018,
+    0.0,
+    0.0
+   ],
+   "rpy": [
+    0.0,
+    0.0,
+    -1.0472
+   ],
+   "axis": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "limit": {}
+  },
+  {
+   "name": "LFinger43",
+   "type": "continuous",
+   "parent": "LFinger42_link",
+   "child": "LFinger43_link",
+   "xyz": [
+    0.018,
+    0.0,
+    0.0
+   ],
+   "rpy": [
+    0.0,
+    0.0,
+    -1.0472
+   ],
+   "axis": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "limit": {}
+  },
+  {
+   "name": "RFinger43",
+   "type": "continuous",
+   "parent": "RFinger42_link",
+   "child": "RFinger43_link",
+   "xyz": [
+    0.018,
+    0.0,
+    0.0
+   ],
+   "rpy": [
+    0.0,
+    0.0,
+    -1.0472
+   ],
+   "axis": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "limit": {}
+  },
+  {
+   "name": "RFinger42",
+   "type": "continuous",
+   "parent": "RFinger41_link",
+   "child": "RFinger42_link",
+   "xyz": [
+    0.018,
+    0.0,
+    0.0
+   ],
+   "rpy": [
+    0.0,
+    0.0,
+    -1.0472
+   ],
+   "axis": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "limit": {}
+  },
+  {
+   "name": "LFinger31",
+   "type": "continuous",
+   "parent": "l_wrist",
+   "child": "LFinger31_link",
+   "xyz": [
+    0.0833,
+    0.0123,
+    0.004
+   ],
+   "rpy": [
+    1.46636,
+    1.04483,
+    -0.029314
+   ],
+   "axis": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "limit": {}
+  },
+  {
+   "name": "RFinger33",
+   "type": "continuous",
+   "parent": "RFinger32_link",
+   "child": "RFinger33_link",
+   "xyz": [
+    0.018,
+    0.0,
+    0.0
+   ],
+   "rpy": [
+    0.0,
+    0.0,
+    -1.0472
+   ],
+   "axis": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "limit": {}
+  },
+  {
+   "name": "LThumb1",
+   "type": "continuous",
+   "parent": "l_wrist",
+   "child": "LThumb1_link",
+   "xyz": [
+    0.0482,
+    -0.0357,
+    -0.0199
+   ],
+   "rpy": [
+    -1.95836,
+    0.60626,
+    0.533978
+   ],
+   "axis": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "limit": {}
+  },
+  {
+   "name": "RThumb2",
+   "type": "continuous",
+   "parent": "RThumb1_link",
+   "child": "RThumb2_link",
+   "xyz": [
+    0.022,
+    0.0,
+    0.0
+   ],
+   "rpy": [
+    0.0,
+    0.0,
+    -1.0472
+   ],
+   "axis": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "limit": {}
+  },
+  {
+   "name": "RThumb1",
+   "type": "continuous",
+   "parent": "r_wrist",
+   "child": "RThumb1_link",
+   "xyz": [
+    0.0482,
+    0.0357,
+    -0.0199
+   ],
+   "rpy": [
+    -1.18323,
+    0.60626,
+    -0.533978
+   ],
+   "axis": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "limit": {}
+  },
+  {
+   "name": "LThumb2",
+   "type": "continuous",
+   "parent": "LThumb1_link",
+   "child": "LThumb2_link",
+   "xyz": [
+    0.022,
+    0.0,
+    0.0
+   ],
+   "rpy": [
+    0.0,
+    0.0,
+    -1.0472
+   ],
+   "axis": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "limit": {}
+  },
+  {
+   "name": "WheelB",
+   "type": "continuous",
+   "parent": "Tibia",
+   "child": "WheelB_link",
+   "xyz": [
+    -0.17,
+    0.0,
+    -0.264
+   ],
+   "rpy": [
+    0.0,
+    0.0,
+    -3.14159
+   ],
+   "axis": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "limit": {
+    "lower": 0.0,
+    "upper": 0.0
+   }
+  },
+  {
+   "name": "WheelFL",
+   "type": "continuous",
+   "parent": "Tibia",
+   "child": "WheelFL_link",
+   "xyz": [
+    0.09,
+    0.155,
+    -0.264
+   ],
+   "rpy": [
+    0.0,
+    0.0,
+    1.07517
+   ],
+   "axis": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "limit": {
+    "lower": 0.0,
+    "upper": 0.0
+   }
+  },
+  {
+   "name": "WheelFR",
+   "type": "continuous",
+   "parent": "Tibia",
+   "child": "WheelFR_link",
+   "xyz": [
+    0.09,
+    -0.155,
+    -0.264
+   ],
+   "rpy": [
+    0.0,
+    0.0,
+    -1.07517
+   ],
+   "axis": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "limit": {
+    "lower": 0.0,
+    "upper": 0.0
+   }
+  }
+ ]
+}

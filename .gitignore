@@ -1,2 +1,8 @@
 *.pyc
 __pycache__/
+
+# Aldebaran Pepper 网格（CC BY-NC-ND 4.0）：仅限本机从 Choregraphe 转换使用，不公开分发
+assets/juliette/
+
+# 本地截图
+shot_*.png

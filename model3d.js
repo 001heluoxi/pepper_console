@@ -1,341 +1,509 @@
 /* ------------------------------------------------------------------
-   Pepper 数字孪生
-   读同目录的 pepper.urdf → 按关节树搭出模型 → 用 /api/joints 的
-   真机关节角实时驱动。没有网格文件，所以用简单几何体代替外壳，
-   kinematics（关节位置/轴向/限位）全部来自 URDF 本身。
+   Pepper 数字孪生（v2）
+   · 关节树 / 轴向 / 限位 全部读 pepper.urdf
+   · 关节角来自 /api/joints，跟随真机
+   · 外壳：URDF 只给骨架，没有 mesh（引用的 package://pepper_meshes 不在仓库里），
+     所以按各 link 的实测原点逐段拼几何体。渲染管线参考 casbot_viewer：
+     RoomEnvironment 环境反射 + ACES 色调映射 + 三灯 + 假接触阴影 + OrbitControls
    ------------------------------------------------------------------ */
-(function () {
-  "use strict";
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
-  var cv = document.getElementById("model3d");
-  if (!cv) return;
-  var infoEl = document.getElementById("modelInfo");
-  var hintEl = document.getElementById("modelHint");
+const cv = document.getElementById("model3d");
+if (cv) start();
 
-  function say(t) { if (infoEl) infoEl.textContent = t; }
-  function hint(t) { if (hintEl) hintEl.textContent = t; }
+function start() {
+  const infoEl = document.getElementById("modelInfo");
+  const hintEl = document.getElementById("modelHint");
+  const say = (t) => { if (infoEl) infoEl.textContent = t; };
+  const hint = (t) => { if (hintEl) hintEl.textContent = t; };
 
-  if (typeof THREE === "undefined") { say("three.js 未加载"); return; }
-
-  /* ---------- 只在 URDF 里取这 20 个会动的关节 ---------- */
-  var DRIVEN = {
-    HeadYaw: 1, HeadPitch: 1,
-    HipRoll: 1, HipPitch: 1, KneePitch: 1,
-    LShoulderPitch: 1, LShoulderRoll: 1, LElbowYaw: 1, LElbowRoll: 1,
-    LWristYaw: 1, LHand: 1,
-    RShoulderPitch: 1, RShoulderRoll: 1, RElbowYaw: 1, RElbowRoll: 1,
-    RWristYaw: 1, RHand: 1,
-    WheelFL: 1, WheelFR: 1, WheelB: 1
-  };
-  /* 每根骨头的粗细，按关节名给（单位米） */
-  var BONE_R = {
-    HeadYaw: 0.046,
-    HipRoll: 0.082, HipPitch: 0.074, KneePitch: 0.060,
-    LShoulderPitch: 0.052, RShoulderPitch: 0.052,
-    LElbowYaw: 0.044, RElbowYaw: 0.044,
-    LWristYaw: 0.036, RWristYaw: 0.036,
-    LHand: 0.028, RHand: 0.028
-  };
-
-  /* ---------- three.js 基础设施 ---------- */
-  var scene = new THREE.Scene();
-  var camera = new THREE.PerspectiveCamera(32, 1, 0.05, 40);
-  var renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: true });
+  /* ================= 渲染基础 ================= */
+  const renderer = new THREE.WebGLRenderer({
+    canvas: cv, antialias: true, alpha: true, powerPreference: "high-performance"
+  });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.0;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
 
-  var bodyMat = new THREE.MeshStandardMaterial({ color: 0xe9eef4, roughness: 0.62, metalness: 0.06 });
-  var jointMat = new THREE.MeshStandardMaterial({ color: 0xb9c6d3, roughness: 0.5, metalness: 0.25 });
-  var darkMat = new THREE.MeshStandardMaterial({ color: 0x131d27, roughness: 0.35, metalness: 0.1 });
-  var glowMat = new THREE.MeshStandardMaterial({ color: 0x3ddc97, emissive: 0x1c8f5c, roughness: 0.4 });
-  var tireMat = new THREE.MeshStandardMaterial({ color: 0x2b3540, roughness: 0.85, metalness: 0.0 });
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(30, 1, 0.05, 40);
 
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x1a2431, 1.05));
-  var key = new THREE.DirectionalLight(0xffffff, 0.85);
-  key.position.set(1.6, 2.4, 1.8);
+  // 环境反射：白塑料质感的关键，没有它白壳会死板发灰
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environmentIntensity = 0.55;
+
+  scene.add(new THREE.HemisphereLight(0xbcd4ea, 0x0d141b, 1.0));
+  const key = new THREE.DirectionalLight(0xffffff, 2.4);
+  key.position.set(2.4, 3.6, 2.8);
   scene.add(key);
-  var fill = new THREE.DirectionalLight(0x9fd4ff, 0.35);
-  fill.position.set(-1.8, 1.2, -1.4);
+  const rim = new THREE.DirectionalLight(0x4fc3ff, 1.7);
+  rim.position.set(-3.0, 1.9, -2.6);
+  scene.add(rim);
+  const fill = new THREE.DirectionalLight(0xffd9b8, 0.5);
+  fill.position.set(-1.8, 1.1, 2.6);
   scene.add(fill);
 
-  var grid = new THREE.GridHelper(3.2, 16, 0x2a3947, 0x1c2836);
-  grid.position.y = 0.001;
+  const controls = new OrbitControls(camera, cv);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.08;
+  controls.minDistance = 0.85;
+  controls.maxDistance = 5.5;
+  controls.maxPolarAngle = Math.PI * 0.52;
+  controls.autoRotateSpeed = 1.2;
+  controls.enablePan = false;
+
+  /* ================= 材质 ================= */
+  const bodyMat = new THREE.MeshStandardMaterial({
+    color: 0xf4f7fa, roughness: 0.40, metalness: 0.04, envMapIntensity: 0.85
+  });
+  const softMat = new THREE.MeshStandardMaterial({
+    color: 0xdfe6ee, roughness: 0.55, metalness: 0.06, envMapIntensity: 0.7
+  });
+  const jointMat = new THREE.MeshStandardMaterial({
+    color: 0xc3ccd6, roughness: 0.38, metalness: 0.42, envMapIntensity: 0.9
+  });
+  const darkMat = new THREE.MeshStandardMaterial({
+    color: 0x11161d, roughness: 0.22, metalness: 0.55, envMapIntensity: 1.0
+  });
+  const glowMat = new THREE.MeshStandardMaterial({
+    color: 0x7ef2d0, emissive: 0x2fd8a8, emissiveIntensity: 1.6, roughness: 0.3
+  });
+  const tireMat = new THREE.MeshStandardMaterial({
+    color: 0x252d36, roughness: 0.9, metalness: 0.02
+  });
+
+  /* ================= 地面与假阴影 ================= */
+  const grid = new THREE.GridHelper(3.0, 20, 0x35516b, 0x1a2530);
+  grid.material.transparent = true;
+  grid.material.opacity = 0.6;
   scene.add(grid);
 
-  var orbit = new THREE.Group();      // 只负责把 URDF 的 z 轴朝上转成 y 轴朝上
+  const shadow = (() => {
+    const size = 256;
+    const c = document.createElement("canvas");
+    c.width = c.height = size;
+    const ctx = c.getContext("2d");
+    const g = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+    g.addColorStop(0, "rgba(0,0,0,0.8)");
+    g.addColorStop(0.45, "rgba(0,0,0,0.35)");
+    g.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, size, size);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const m = new THREE.Mesh(
+      new THREE.PlaneGeometry(1, 1),
+      new THREE.MeshBasicMaterial({
+        map: tex, transparent: true, opacity: 0.7, depthWrite: false
+      })
+    );
+    m.rotation.x = -Math.PI / 2;
+    m.position.y = 0.002;
+    scene.add(m);
+    return m;
+  })();
+
+  /* ================= 场景树 ================= */
+  const stand = new THREE.Group();       // 脚底贴地
+  const orbit = new THREE.Group();       // URDF 的 z 朝上 → 屏幕 y 朝上
   orbit.rotation.x = -Math.PI / 2;
-  var stand = new THREE.Group();      // 负责把脚底对到地面上
   stand.add(orbit);
   scene.add(stand);
 
-  var ROT = {};                        // 关节名 -> 绕轴的旋转组
-  var AXIS = {};                       // 关节名 -> 轴向量
+  const ROT = {};                        // 关节名 → 绕轴的旋转组
+  const AXIS = {};
+  const target = {}, cur = {};
 
-  /* 还没连机器人时先摆个站姿，否则 URDF 的零位是张着手的 T 形 */
-  var STAND = {
-    HeadYaw: 0, HeadPitch: 0,
-    LShoulderPitch: 1.6, LShoulderRoll: 0.1, LElbowYaw: -1.45,
-    LElbowRoll: -0.2, LWristYaw: 0, LHand: 0.5,
-    RShoulderPitch: 1.6, RShoulderRoll: -0.1, RElbowYaw: 1.45,
-    RElbowRoll: 0.2, RWristYaw: 0, RHand: 0.5,
-    HipRoll: 0, HipPitch: -0.09, KneePitch: 0.02,
-    WheelFL: 0, WheelFR: 0, WheelB: 0
-  };
-  var target = {}, cur = {};
-  Object.keys(STAND).forEach(function (k) { target[k] = STAND[k]; cur[k] = STAND[k]; });
-
-  /* ---------- 造骨头 ---------- */
-  function addBone(parent, xyz, r) {
-    var v = new THREE.Vector3(xyz[0], xyz[1], xyz[2]);
-    var len = v.length();
-    if (len < 0.004) {
-      var ball0 = new THREE.Mesh(new THREE.SphereGeometry(r * 1.1, 12, 10), jointMat);
-      parent.add(ball0);
-      return;
+  /* ================= 几何小工具 ================= */
+  /* 圆角梯形柱：沿 z 为高，y 为宽，x 为厚，底/顶各给一组尺寸。
+     基础用 RoundedBoxGeometry —— 直棱柱看起来像纸箱，圆角才有塑料外壳的样子 */
+  function taperBox(h, wBot, wTop, dBot, dTop) {
+    const g = new RoundedBoxGeometry(1, 1, 1, 3, 0.16);
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+      const t = z + 0.5;                       // 0 = 底，1 = 顶
+      p.setXYZ(i,
+        x * (dBot + (dTop - dBot) * t),
+        y * (wBot + (wTop - wBot) * t),
+        z * h);
     }
-    var m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 14, 1, false), bodyMat);
+    g.computeVertexNormals();
+    return g;
+  }
+
+  /* 沿 z 轴的圆柱 */
+  function cylZ(rTop, rBot, h, seg) {
+    const g = new THREE.CylinderGeometry(rTop, rBot, h, seg || 20);
+    g.rotateX(Math.PI / 2);
+    return g;
+  }
+  /* 沿 y 轴的圆柱 */
+  function cylY(rTop, rBot, h, seg) {
+    return new THREE.CylinderGeometry(rTop, rBot, h, seg || 20);
+  }
+  /* 沿 x 轴的圆柱 */
+  function cylX(rTop, rBot, h, seg) {
+    const g = new THREE.CylinderGeometry(rTop, rBot, h, seg || 20);
+    g.rotateZ(Math.PI / 2);
+    return g;
+  }
+
+  function mesh(geo, mat, x, y, z) {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x || 0, y || 0, z || 0);
+    return m;
+  }
+
+  /* 两个关节之间的锥形连杆 */
+  function limb(parent, to, r1, r2) {
+    const v = new THREE.Vector3(to[0], to[1], to[2]);
+    const len = v.length();
+    if (len < 0.004) return null;
+    const g = new THREE.CylinderGeometry(r2, r1, len, 16);
+    const m = new THREE.Mesh(g, bodyMat);
     m.position.copy(v).multiplyScalar(0.5);
     m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), v.clone().normalize());
     parent.add(m);
-    var ball = new THREE.Mesh(new THREE.SphereGeometry(r * 0.98, 12, 10), jointMat);
-    ball.position.copy(v);
-    parent.add(ball);
+    return m;
   }
 
-  /* ---------- 几个关键部位用体块代替外壳 ---------- */
+  /* ================= 一个 link 的外壳 ================= */
+  /* 尺寸的锚点全部来自 URDF 实测的 link 原点：
+       torso    (0, 0, 0)            肩 z=+0.087  髋 z=-0.139
+       Head     (0, 0, 0) 挂在上方   头转动中心在 torso 上方 0.170
+       Pelvis   (0, 0, -0.218)       膝盖在 -0.486
+       Tibia    (0, 0, 0)            轮轴在下方 -0.264                       */
   function decorate(g, link) {
-    if (link === "Head") {
-      var head = new THREE.Mesh(new THREE.SphereGeometry(0.098, 24, 18), bodyMat);
-      head.scale.set(1.06, 1.2, 1.0);
-      head.position.set(0.004, 0, 0.1);
-      g.add(head);
-      /* 面板要够厚、够靠前，否则头球会从面板中间戳出来 */
-      var face = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.10, 0.11), darkMat);
-      face.position.set(0.086, 0, 0.095);
-      g.add(face);
-      [0.033, -0.033].forEach(function (y) {
-        var eye = new THREE.Mesh(new THREE.SphereGeometry(0.0125, 10, 8), glowMat);
-        eye.position.set(0.108, y, 0.112);
-        g.add(eye);
-      });
-    } else if (link === "torso") {
-      var body = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.30, 0.315), bodyMat);
-      body.position.set(0, 0, 0.035);
+    if (link === "torso") {
+      /* 躯干：肩宽腰窄的楔形，不是方块 */
+      const h = 0.286;
+      const body = mesh(taperBox(h, 0.182, 0.264, 0.180, 0.216), bodyMat, 0, 0, -0.005);
       g.add(body);
-      var tab = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.156, 0.112), darkMat);
-      tab.position.set(0.098, 0, 0.0625);
-      g.add(tab);
-    } else if (link === "Pelvis") {
-      /* Pepper 只有一条腿链（两个髋关节机械联动），
-         但外观是两条大腿，这里补两个壳子让它看着像 Pepper */
-      [-0.092, 0.092].forEach(function (y) {
-        var th = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.056, 0.27, 14), bodyMat);
-        th.rotation.x = Math.PI / 2;
-        th.position.set(0, y, -0.135);
-        g.add(th);
+
+      /* 腰部收口 */
+      g.add(mesh(cylZ(0.092, 0.086, 0.03, 24), softMat, 0, 0, -0.155));
+
+      /* 胸前触摸屏：内嵌一点，深色镜面 */
+      const scr = mesh(new THREE.BoxGeometry(0.012, 0.092, 0.112), darkMat, 0.101, 0, 0.028);
+      g.add(scr);
+      /* 屏框 */
+      g.add(mesh(new THREE.BoxGeometry(0.008, 0.104, 0.124), softMat, 0.096, 0, 0.028));
+
+      /* 肩球：嵌在躯干两侧，手臂从这里长出去 */
+      [0.145, -0.145].forEach((y) => {
+        g.add(mesh(new THREE.SphereGeometry(0.056, 20, 16), jointMat, -0.057, y, 0.087));
       });
+
+      /* 髋轴 + 两根连接件，把躯干接到大腿根 */
+      g.add(mesh(cylY(0.072, 0.072, 0.196, 20), softMat, 0, 0, -0.139));
+      [0.09, -0.09].forEach((y) => {
+        g.add(mesh(cylZ(0.062, 0.058, 0.082, 18), softMat, 0, y, -0.180));
+      });
+
+    } else if (link === "Head") {
+      /* 头部外壳建在一个 y 朝上的子组里，再整体转回 URDF 的 z 朝上。
+         子组坐标：x = 前，y = 上，z = 右 */
+      const hw = new THREE.Group();
+      /* 必须是 +90°：Rx(+90°) 把 (x,y,z) 映到 (x,-z,y)，hw 的“上”(+y) 正好落到
+         父级的 +z（URDF 朝上）。写成 -90° 会映到 -z，整个头埋进躯干里，
+         只剩颈部圆柱露在外面 —— 第一版就是这个症状。 */
+      hw.rotation.x = Math.PI / 2;
+      g.add(hw);
+
+      const cx = 0.006, cy = 0.074;           // 头球中心（相对头转动中心）
+
+      /* 头壳：前后略长、左右略窄 */
+      const skull = new THREE.Mesh(new THREE.SphereGeometry(0.104, 34, 26), bodyMat);
+      skull.position.set(cx, cy, 0);
+      skull.scale.set(1.09, 0.95, 1.00);
+      hw.add(skull);
+
+      /* 面罩：球面朝前的一段弧面。半径必须比头壳大 8mm 以上，
+         否则两层面几乎重合，会 Z-fighting 被头壳吃掉（第一版就是这样，
+         渲染出来是个纯白球）。真机的面部也是前凸的弧面。 */
+      const faceGeo = new THREE.SphereGeometry(
+        0.114, 40, 30,
+        Math.PI - 0.64, 1.28,          // 绕垂直轴：正前方 ±37°
+        1.02, 1.06                     // 竖直方向：眉骨 → 下巴，绝不包到头顶
+      );
+      const face = new THREE.Mesh(faceGeo, darkMat);
+      face.position.set(cx, cy, 0);
+      face.scale.set(1.09, 0.95, 1.00);
+      hw.add(face);
+
+      /* 眼睛：贴在面罩上的两点发光 */
+      [0.037, -0.037].forEach((z) => {
+        const dir = new THREE.Vector3(0.104, 0.026, z).normalize();
+        const eye = mesh(new THREE.SphereGeometry(0.0135, 14, 12), glowMat);
+        eye.position.set(cx + dir.x * 0.116, cy + dir.y * 0.116, dir.z * 0.116);
+        eye.scale.set(0.55, 1, 1);            // 压扁贴面
+        hw.add(eye);
+      });
+
+      /* 两侧耳状凸起 */
+      [0.104, -0.104].forEach((z) => {
+        const ear = mesh(cylZ(0.030, 0.026, 0.022, 16), softMat, 0.004, cy + 0.006, z);
+        hw.add(ear);
+      });
+
+      /* 后脑顶部的小拱 */
+      hw.add(mesh(new THREE.SphereGeometry(0.042, 16, 12), bodyMat, -0.045, cy + 0.062, 0));
+
+      /* 颈部 */
+      g.add(mesh(cylZ(0.048, 0.056, 0.045, 18), softMat, 0, 0, 0.020));
+
+    } else if (link === "Pelvis") {
+      /* 两条大腿：Pepper 是单腿链，外观上是两根 */
+      [0.09, -0.09].forEach((y) => {
+        const th = mesh(cylZ(0.057, 0.051, 0.256, 20), bodyMat, 0, y, -0.128);
+        th.scale.set(1.10, 0.86, 1.0);        // x 前后厚、y 左右薄，z 是长度不能动
+        g.add(th);
+        /* 大腿上端的球，跟髋部连上 */
+        g.add(mesh(new THREE.SphereGeometry(0.056, 18, 14), jointMat, 0, y, 0.004));
+      });
+
     } else if (link === "Tibia") {
-      /* 轮轴在 Tibia 下方 0.264m，这一段必须补一根柱子，
-         否则身体和底盘之间会空出一大截，看起来像断成两半 */
-      addBone(g, [0, 0, -0.264], 0.05);
-      var plate = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.163, 0.075, 22), bodyMat);
-      plate.rotation.x = Math.PI / 2;
-      plate.position.set(0.005, 0, -0.252);
-      g.add(plate);
-    } else if (link === "l_gripper" || link === "r_gripper") {
-      var hand = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.065, 0.085), bodyMat);
-      hand.position.set(0.03, 0, 0);
-      g.add(hand);
+      /* 膝：横向的轴 + 球，把两条大腿收成一条腿 */
+      const knee = mesh(cylY(0.038, 0.038, 0.200, 18), softMat, 0, 0, 0);
+      g.add(knee);
+      g.add(mesh(new THREE.SphereGeometry(0.047, 20, 16), jointMat, 0, 0, 0));
+
+      /* 小腿柱 */
+      g.add(mesh(cylZ(0.056, 0.062, 0.196, 22), bodyMat, 0, 0, -0.108));
+
+      /* 底盘：倒扣的碗 */
+      g.add(mesh(cylZ(0.158, 0.132, 0.052, 30), bodyMat, 0, 0, -0.238));
+      g.add(mesh(cylZ(0.150, 0.150, 0.014, 30), softMat, 0, 0, -0.266));
+      /* 底盘上沿的圆角 */
+      const lip = mesh(new THREE.SphereGeometry(0.158, 30, 8, 0, Math.PI * 2, 0, Math.PI / 2), bodyMat, 0, 0, -0.238);
+      lip.scale.set(1, 1, 0.22);
+      g.add(lip);
+
     } else if (link.indexOf("Wheel") === 0) {
-      var wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.086, 0.086, 0.036, 22), tireMat);
-      wheel.rotation.z = Math.PI / 2;
+      const wheel = mesh(cylX(0.086, 0.086, 0.032, 26), tireMat, 0, 0, 0);
       g.add(wheel);
-      var hub = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.04, 14), jointMat);
-      hub.rotation.z = Math.PI / 2;
-      g.add(hub);
+      g.add(mesh(cylX(0.030, 0.030, 0.036, 16), jointMat, 0, 0, 0));
+
+    } else if (link === "l_gripper" || link === "r_gripper") {
+      /* 手掌 + 三根指头，方向朝 +x */
+      g.add(mesh(new THREE.BoxGeometry(0.056, 0.076, 0.062), bodyMat, 0.026, 0, 0));
+      [-0.021, 0, 0.021].forEach((y) => {
+        g.add(mesh(cylX(0.0105, 0.009, 0.038, 10), softMat, 0.070, y, 0.008));
+      });
+      /* 拇指 */
+      g.add(mesh(cylX(0.011, 0.0095, 0.034, 10), softMat, 0.054, 0.032, -0.014));
     }
   }
 
-  /* ---------- 解析 URDF ---------- */
-  function num(s, def) {
+  /* 手臂上是真的连杆，躯干/髋/腿的偏移由外壳自己带过 */
+  const LIMB = {
+    LElbowYaw: [0.057, 0.049], RElbowYaw: [0.057, 0.049],
+    LWristYaw: [0.047, 0.040], RWristYaw: [0.047, 0.040],
+    LHand: [0.036, 0.033], RHand: [0.036, 0.033]
+  };
+  const ELBOW_BALL = { LElbowYaw: 1, RElbowYaw: 1 };
+
+  /* ================= 解析 URDF ================= */
+  const num = (s, def) => {
     if (!s) return def;
-    var a = s.trim().split(/\s+/).map(parseFloat);
+    const a = s.trim().split(/\s+/).map(parseFloat);
     return a.length >= 3 ? a : def;
+  };
+
+  let jointCount = 0;
+
+  /* ---- 外形：Choregraphe 自带的 OGRE 网格（已转 GLB），按关节名挂到 child link ---- */
+  const MESH_MAP = {
+    base_link_fixedjoint: "Torso",
+    HeadYaw: "HeadYaw", HeadPitch: "HeadPitch",
+    HipRoll: "HipRoll", HipPitch: "HipPitch", KneePitch: "KneePitch",
+    LShoulderPitch: "LShoulderPitch", LShoulderRoll: "LShoulderRoll",
+    LElbowYaw: "LElbowYaw", LElbowRoll: "LElbowRoll", LWristYaw: "LWristYaw",
+    RShoulderPitch: "RShoulderPitch", RShoulderRoll: "RShoulderRoll",
+    RElbowYaw: "RElbowYaw", RElbowRoll: "RElbowRoll", RWristYaw: "RWristYaw",
+    WheelB: "Wheel", WheelFL: "Wheel", WheelFR: "Wheel"
+  };
+  const MESH_CACHE = {};
+  let meshLoaded = 0;
+
+  /* 未连机器人时的默认站立姿态（urdf 全零位是 T-pose，躯干还会前倾） */
+  const STAND = {
+    HeadPitch: -0.18,
+    LShoulderPitch: 1.40, RShoulderPitch: 1.40,
+    LShoulderRoll: 0.10, RShoulderRoll: -0.10,
+    LElbowYaw: 0.22, RElbowYaw: -0.22,
+    LElbowRoll: -0.42, RElbowRoll: 0.42,
+    HipPitch: -0.15, KneePitch: 0.02
+  };
+
+  function loadMeshes() {
+    const gl = new GLTFLoader();
+    const files = Array.from(new Set(Object.values(MESH_MAP)));
+    return Promise.all(files.map((f) => new Promise((res) => {
+      gl.load("./assets/juliette/" + f + ".glb", (g) => {
+        MESH_CACHE[f] = g.scene;
+        meshLoaded++;
+        res();
+      }, undefined, () => res());
+    })));
   }
 
   function build(xmlText) {
-    var doc = new DOMParser().parseFromString(xmlText, "text/xml");
+    const doc = new DOMParser().parseFromString(xmlText, "text/xml");
     if (doc.getElementsByTagName("parsererror").length) { say("URDF 解析失败"); return; }
 
-    var allJoints = [].slice.call(doc.getElementsByTagName("joint"));
-    var byParent = {}, isChild = {}, info = {};
+    const all = Array.from(doc.getElementsByTagName("joint"));
+    const byParent = {}, isChild = {};
 
-    allJoints.forEach(function (j) {
-      var name = j.getAttribute("name");
-      var p = j.getElementsByTagName("parent")[0];
-      var c = j.getElementsByTagName("child")[0];
+    all.forEach((j) => {
+      const p = j.getElementsByTagName("parent")[0];
+      const c = j.getElementsByTagName("child")[0];
       if (!p || !c) return;
-      var par = p.getAttribute("link"), chi = c.getAttribute("link");
-      var o = j.getElementsByTagName("origin")[0];
-      var a = j.getElementsByTagName("axis")[0];
-      var rec = {
-        name: name,
+      const o = j.getElementsByTagName("origin")[0];
+      const a = j.getElementsByTagName("axis")[0];
+      const rec = {
+        name: j.getAttribute("name"),
+        type: j.getAttribute("type"),
         xyz: num(o && o.getAttribute("xyz"), [0, 0, 0]),
         rpy: num(o && o.getAttribute("rpy"), [0, 0, 0]),
         axis: num(a && a.getAttribute("xyz"), [0, 0, 0]),
-        child: chi
+        child: c.getAttribute("link")
       };
-      info[name] = rec;
+      const par = p.getAttribute("link");
       (byParent[par] = byParent[par] || []).push(rec);
-      isChild[chi] = 1;
+      isChild[rec.child] = 1;
     });
 
-    var rootLink = null;
-    Object.keys(byParent).forEach(function (l) { if (!isChild[l]) rootLink = l; });
+    let rootLink = null;
+    Object.keys(byParent).forEach((l) => { if (!isChild[l]) rootLink = l; });
     if (!rootLink) { say("URDF 里找不到根链接"); return; }
 
-    var linkGroup = new THREE.Group();
-    linkGroup.name = rootLink;
-    orbit.add(linkGroup);
-    var count = 0;
+    const robot = new THREE.Group();
+    orbit.add(robot);
 
-    (function walk(parentObj, linkName, depth) {
-      decorate(parentObj, linkName);
-      var kids = byParent[linkName] || [];
-      kids.forEach(function (j) {
-        /* 非驱动的关节（固定关节、手指、传感器框架）照样要走下去，
-           否则 base_link → torso 这一层就把整棵树挡住了；只是不画骨头、不接角度 */
-        var driven = !!DRIVEN[j.name];
-        if (driven && BONE_R[j.name]) addBone(parentObj, j.xyz, BONE_R[j.name]);
+    (function walk(parentObj, linkName) {
+      (byParent[linkName] || []).forEach((j) => {
+        /* 固定关节（base_link_fixedjoint）和传感器框架也要走下去，
+           否则整棵树从根就断了；只是不接角度 */
+        const drivable = j.type !== "fixed" && j.type !== "floating";
 
-        var pivot = new THREE.Group();
+        const pivot = new THREE.Group();
         pivot.position.set(j.xyz[0], j.xyz[1], j.xyz[2]);
         if (j.rpy[0] || j.rpy[1] || j.rpy[2]) {
           pivot.quaternion.setFromEuler(new THREE.Euler(j.rpy[0], j.rpy[1], j.rpy[2], "ZYX"));
         }
         parentObj.add(pivot);
 
-        var rot = new THREE.Group();
+        const rot = new THREE.Group();
         pivot.add(rot);
-        if (driven) {
+
+        if (drivable) {
           ROT[j.name] = rot;
-          var av = new THREE.Vector3(j.axis[0], j.axis[1], j.axis[2]);
+          const av = new THREE.Vector3(j.axis[0], j.axis[1], j.axis[2]);
           if (av.lengthSq() > 0) AXIS[j.name] = av.normalize();
-          count++;
+          jointCount++;
         }
 
-        walk(rot, j.child, depth + 1);
+        /* 外壳：Choregraphe 的同款网格，挂在这个关节的 child link 坐标系上 */
+        const f = MESH_MAP[j.name];
+        if (f && MESH_CACHE[f]) {
+          rot.add(MESH_CACHE[f].clone(true));
+        }
+
+        walk(rot, j.child);
       });
-    })(linkGroup, rootLink, 0);
+    })(robot, rootLink);
 
-    /* 脚底贴地 */
-    var box = new THREE.Box3().setFromObject(stand);
-    if (box.isEmpty()) { say("模型是空的"); return; }
-    stand.position.y = -box.min.y;
-    var h = box.max.y - box.min.y;
-    focus.y = h * 0.50;
-    dist = Math.max(1.9, h * 2.0);
-    zoom = dist;
-
-    var nameEl = document.getElementById("modelBadge");
-    if (nameEl) {
-      var rn = doc.documentElement.getAttribute("name") || "pepper";
-      nameEl.textContent = rn + " · URDF";
+    /* 贴地、居中、取景 */
+    stand.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(stand);
+    if (box.isEmpty()) {
+      say(meshLoaded === 0
+        ? "外壳未安装 · 运行 tools/ogre2glb.py 从 Choregraphe 生成"
+        : "模型是空的");
+      return;
     }
-    say("跟随真机 · " + count + " 关节");
-    hint("模型来自 pepper.urdf");
+    const size = box.getSize(new THREE.Vector3());
+    stand.position.y = -box.min.y;
+    stand.position.x = -(box.min.x + box.max.x) / 2;
+    stand.position.z = -(box.min.z + box.max.z) / 2;
+
+    const h = size.y;
+    focus.set(0, h * 0.52, 0);
+    home.set(h * 1.30, h * 0.55, h * 1.55);
+    camera.position.copy(home);
+    controls.target.copy(focus);
+    controls.update();
+    shadow.scale.set(h * 0.75, h * 0.62, 1);
+
+    const badge = document.getElementById("modelBadge");
+    if (badge) badge.textContent = "pepper.urdf";
+
+    say("跟随真机 · " + jointCount + " 关节");
+    hint("拖拽旋转 · 滚轮缩放");
     poll();
   }
 
-  /* ---------- 相机与交互 ---------- */
-  var focus = { x: 0, y: 0.62, z: 0 };
-  var yaw = 1.0, pitch = 0.14, dist = 2.4, zoom = 2.4;
-  var drag = false, lx = 0, ly = 0, spin = false;
+  /* ================= 视角 ================= */
+  const focus = new THREE.Vector3(0, 0.62, 0);
+  const home = new THREE.Vector3(1.9, 0.75, 2.1);
 
-  function place() {
-    var d = zoom;
-    camera.position.set(
-      focus.x + d * Math.cos(pitch) * Math.sin(yaw),
-      focus.y + d * Math.sin(pitch),
-      focus.z + d * Math.cos(pitch) * Math.cos(yaw)
-    );
-    camera.lookAt(focus.x, focus.y, focus.z);
+  /* ================= 跟随真机 ================= */
+  function poll() {
+    fetch("/api/joints", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((d) => {
+        if (!d || !d.angles) return;
+        Object.keys(d.angles).forEach((k) => { target[k] = d.angles[k]; });
+        if (!d.connected) { say("机器人未连接"); return; }
+        say(Object.keys(d.angles).length + " 关节实时同步");
+      })
+      .catch(() => { });
   }
 
+  /* ================= 主循环 ================= */
+  const DBG = /[?&]debug=1/.test(location.search);
+  let lastHud = 0, lastDbg = 0;
+  const deg = (k) => Math.round((cur[k] || 0) * 57.2958);
+
   function resize() {
-    var w = cv.clientWidth || 320, hh = cv.clientHeight || 300;
-    if (cv.width !== Math.floor(w * renderer.getPixelRatio()) ||
-        cv.height !== Math.floor(hh * renderer.getPixelRatio())) {
+    const w = cv.clientWidth || 320;
+    const hh = cv.clientHeight || 340;
+    const pr = renderer.getPixelRatio();
+    if (cv.width !== Math.floor(w * pr) || cv.height !== Math.floor(hh * pr)) {
       renderer.setSize(w, hh, false);
       camera.aspect = w / hh;
       camera.updateProjectionMatrix();
     }
   }
 
-  cv.addEventListener("pointerdown", function (e) {
-    drag = true; lx = e.clientX; ly = e.clientY;
-    cv.setPointerCapture && cv.setPointerCapture(e.pointerId);
-  });
-  cv.addEventListener("pointermove", function (e) {
-    if (!drag) return;
-    yaw -= (e.clientX - lx) * 0.008;
-    pitch = Math.max(-0.35, Math.min(1.15, pitch + (e.clientY - ly) * 0.006));
-    lx = e.clientX; ly = e.clientY;
-  });
-  window.addEventListener("pointerup", function () { drag = false; });
-  cv.addEventListener("wheel", function (e) {
-    e.preventDefault();
-    zoom = Math.max(1.1, Math.min(5, zoom + (e.deltaY > 0 ? 0.12 : -0.12)));
-  }, { passive: false });
-
-  var btnReset = document.getElementById("btnModelReset");
-  if (btnReset) btnReset.onclick = function () {
-    yaw = 1.0; pitch = 0.14; zoom = dist; spin = false;
-    var b = document.getElementById("btnModelSpin");
-    if (b) b.classList.remove("on");
-  };
-  var btnSpin = document.getElementById("btnModelSpin");
-  if (btnSpin) btnSpin.onclick = function () {
-    spin = !spin;
-    btnSpin.classList.toggle("on", spin);
-  };
-
-  /* ---------- 跟随真机 ---------- */
-  function poll() {
-    fetch("/api/joints", { cache: "no-store" }).then(function (r) {
-      return r.json();
-    }).then(function (d) {
-      if (!d || !d.angles) return;
-      Object.keys(d.angles).forEach(function (k) { target[k] = d.angles[k]; });
-      var n = Object.keys(d.angles).length;
-      if (!d.connected) { say("机器人未连接"); return; }
-      say(n + " 关节实时同步");
-    }).catch(function () { });
-  }
-
-  /* ---------- 主循环 ---------- */
-  var last = 0, lastHud = 0;
-  var DBG = /[?&]debug=1/.test(location.search);
-  function deg(k) { return Math.round((cur[k] || 0) * 57.2958); }
   function tick(t) {
     requestAnimationFrame(tick);
     if (document.hidden && !DBG) return;
     resize();
-    if (spin) yaw += 0.006;
+    controls.update();
 
-    Object.keys(ROT).forEach(function (name) {
-      var ax = AXIS[name];
+    Object.keys(ROT).forEach((name) => {
+      const ax = AXIS[name];
       if (!ax) return;
-      var tg = typeof target[name] === "number" ? target[name] : 0;
-      var c = cur[name];
-      cur[name] = (c === undefined) ? tg : c + (tg - c) * 0.18;
+      const tg = typeof target[name] === "number" ? target[name] : (STAND[name] || 0);
+      const c = cur[name];
+      cur[name] = c === undefined ? tg : c + (tg - c) * 0.18;
       ROT[name].quaternion.setFromAxisAngle(ax, cur[name]);
     });
-    place();
+
     renderer.render(scene, camera);
 
     if (t - lastHud > 260) {
       lastHud = t;
-      var hud = document.getElementById("modelHud");
+      const hud = document.getElementById("modelHud");
       if (hud) {
         hud.innerHTML =
           "<i>头</i> 偏 <b>" + deg("HeadYaw") + "</b>° 俯 <b>" + deg("HeadPitch") + "</b>°<br>" +
@@ -344,28 +512,44 @@
       }
     }
 
-    if (DBG && t - last > 400) {
-      last = t;
-      var n = 0;
-      scene.traverse(function (o) { if (o.isMesh) n++; });
-      var b = new THREE.Box3().setFromObject(stand);
-      var ctr = b.isEmpty() ? new THREE.Vector3() : b.getCenter(new THREE.Vector3());
-      var ndc = ctr.clone().project(camera);
-      hint("ndc " + ndc.x.toFixed(2) + "," + ndc.y.toFixed(2) +
-          " · css " + cv.clientWidth + "x" + cv.clientHeight +
-          " buf " + cv.width + "x" + cv.height +
-          " · asp " + camera.aspect.toFixed(2) +
-          " · boxC " + ctr.x.toFixed(2) + "," + ctr.y.toFixed(2) + "," + ctr.z.toFixed(2));
+    if (DBG && t - lastDbg > 500) {
+      lastDbg = t;
+      let n = 0;
+      scene.traverse((o) => { if (o.isMesh) n++; });
+      const b = new THREE.Box3().setFromObject(stand);
+      const sz = b.getSize(new THREE.Vector3());
+      hint("mesh " + n + " · 高 " + sz.y.toFixed(2) + "m · 关节 " + jointCount +
+        " · css " + cv.clientWidth + "x" + cv.clientHeight);
     }
   }
 
-  fetch("pepper.urdf", { cache: "no-cache" }).then(function (r) {
-    if (!r.ok) throw new Error("HTTP " + r.status);
-    return r.text();
-  }).then(build).catch(function (e) {
-    say("URDF 没读到：" + e.message);
-  });
+  /* ================= 控件 ================= */
+  const btnReset = document.getElementById("btnModelReset");
+  if (btnReset) btnReset.onclick = () => {
+    camera.position.copy(home);
+    controls.target.copy(focus);
+    controls.autoRotate = false;
+    controls.update();
+    const b = document.getElementById("btnModelSpin");
+    if (b) b.classList.remove("on");
+  };
+  const btnSpin = document.getElementById("btnModelSpin");
+  if (btnSpin) btnSpin.onclick = () => {
+    controls.autoRotate = !controls.autoRotate;
+    btnSpin.classList.toggle("on", controls.autoRotate);
+  };
+
+  /* ================= 启动 ================= */
+  Promise.all([
+    fetch("pepper.urdf", { cache: "no-cache" }).then((r) => {
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return r.text();
+    }),
+    loadMeshes()
+  ])
+    .then(([xmlText]) => build(xmlText))
+    .catch((e) => say("加载失败：" + e.message));
 
   setInterval(poll, 400);
   requestAnimationFrame(tick);
-})();
+}

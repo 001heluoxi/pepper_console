@@ -397,8 +397,15 @@
 
 <div id="toast"></div>
 
-<script src="vendor/three.min.js"></script>
-<script src="model3d.js"></script>
+<script type="importmap">
+{
+  "imports": {
+    "three": "./vendor/three169/three.module.js",
+    "three/addons/": "./vendor/three169/jsm/"
+  }
+}
+</script>
+<script type="module" src="model3d.js"></script>
 <script>
 let connected = false;
 let busy = false;
