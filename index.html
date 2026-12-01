@@ -1,0 +1,938 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pepper 控制台</title>
+<style>
+  :root{
+    --bg:#0b0f14;
+    --panel:#141b23;
+    --card:#1a232d;
+    --card-hover:#212c38;
+    --line:#27333f;
+    --text:#e6edf3;
+    --muted:#7f8d9b;
+    --green:#3ddc97;
+    --blue:#38bdf8;
+    --amber:#f5b74a;
+    --red:#f87171;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{
+    background:var(--bg);
+    color:var(--text);
+    font-family:system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;
+    font-size:14px;
+    min-height:100vh;
+    padding:20px 24px 90px;
+    -webkit-font-smoothing:antialiased;
+  }
+
+  /* ---------- top bar ---------- */
+  header{
+    display:flex;align-items:center;gap:16px;flex-wrap:wrap;
+    padding:14px 18px;
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:14px;
+    margin-bottom:18px;
+  }
+  .brand{display:flex;align-items:center;gap:10px;margin-right:6px}
+  .logo{
+    width:30px;height:30px;border-radius:9px;
+    background:linear-gradient(135deg,#3ddc97,#38bdf8);
+    display:grid;place-items:center;
+    font-weight:700;font-size:13px;color:#08131c;
+  }
+  .brand h1{font-size:15px;font-weight:600;letter-spacing:.2px}
+  .brand span{font-size:11px;color:var(--muted);display:block;margin-top:1px}
+
+  .ipbox{display:flex;align-items:center;gap:8px;margin-left:auto}
+  input[type=text]{
+    background:#0d141b;
+    border:1px solid var(--line);
+    color:var(--text);
+    border-radius:9px;
+    padding:9px 12px;
+    font-size:13px;
+    font-family:ui-monospace,"Cascadia Code",Consolas,monospace;
+    outline:none;
+    transition:border-color .15s;
+  }
+  input[type=text]:focus{border-color:#3a4b5e}
+  #ip{width:150px}
+  #sayText{width:280px;font-family:inherit}
+
+  button{
+    border:1px solid var(--line);
+    background:var(--card);
+    color:var(--text);
+    border-radius:9px;
+    padding:9px 16px;
+    font-size:13px;
+    cursor:pointer;
+    transition:background .15s,border-color .15s,transform .08s;
+    font-family:inherit;
+  }
+  button:hover:not(:disabled){background:var(--card-hover);border-color:#374757}
+  button:active:not(:disabled){transform:translateY(1px)}
+  button:disabled{opacity:.4;cursor:not-allowed}
+
+  #btnConnect{background:var(--green);color:#06231a;border-color:transparent;font-weight:600}
+  #btnConnect:hover:not(:disabled){background:#4ee8a6}
+  #btnConnect.on{background:transparent;color:var(--muted);border-color:var(--line);font-weight:400}
+
+  .status{display:flex;align-items:center;gap:14px;font-size:12.5px;color:var(--muted)}
+  .dot{width:8px;height:8px;border-radius:50%;background:#4b5563;display:inline-block;margin-right:6px;vertical-align:1px}
+  .dot.on{background:var(--green);box-shadow:0 0 0 3px rgba(61,220,151,.15);animation:pulse 2s infinite}
+  .dot.busy{background:var(--amber);box-shadow:0 0 0 3px rgba(245,183,74,.15);animation:pulse .9s infinite}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.45}}
+  .stat b{color:var(--text);font-weight:600}
+
+  /* ---------- groups ---------- */
+  main{display:flex;flex-direction:column;gap:14px}
+  .group{
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:14px;
+    padding:14px 16px 16px;
+  }
+  .ghead{display:flex;align-items:baseline;gap:10px;margin-bottom:11px}
+  .ghead h2{font-size:13px;font-weight:600;letter-spacing:.4px}
+  .ghead em{font-style:normal;font-size:11px;color:var(--muted)}
+  .grid{
+    display:grid;
+    grid-template-columns:repeat(auto-fill,minmax(112px,1fr));
+    gap:9px;
+  }
+  .act{
+    position:relative;
+    display:flex;flex-direction:column;gap:3px;
+    padding:12px 10px;
+    background:var(--card);
+    border:1px solid transparent;
+    border-radius:11px;
+    text-align:left;
+    overflow:hidden;
+  }
+  .act:hover:not(:disabled){background:var(--card-hover);border-color:#374757}
+  .act .n{font-size:13.5px;font-weight:600}
+  .act .d{font-size:11px;color:var(--muted);line-height:1.35}
+  .act.running{border-color:var(--amber);background:rgba(245,183,74,.08)}
+  .act[data-id="stop"]{border-color:rgba(248,113,113,.35)}
+  .act[data-id="stop"] .n{color:#f87171}
+  .act[data-id="stop"]:hover:not(:disabled){background:rgba(248,113,113,.12);border-color:#f87171}
+  .act.running::after{
+    content:"";position:absolute;left:0;bottom:0;height:2px;width:40%;
+    background:var(--amber);
+    animation:slide 0.9s linear infinite;
+  }
+  @keyframes slide{0%{transform:translateX(-100%)}100%{transform:translateX(300%)}}
+
+  /* ---------- say row ---------- */
+  .sayer{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:11px}
+  .sayer input{flex:1;min-width:220px}
+
+  /* ---------- log ---------- */
+  .logbox{
+    position:fixed;left:24px;right:24px;bottom:0;
+    background:rgba(15,21,28,.94);
+    backdrop-filter:blur(10px);
+    border-top:1px solid var(--line);
+    padding:9px 0;
+    max-height:76px;
+    overflow:hidden;
+  }
+  .loginner{max-height:58px;overflow-y:auto;font-family:ui-monospace,Consolas,monospace;font-size:11.5px;line-height:1.65;padding:0 4px}
+  .loginner div{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .loginner div b{color:#9fb0c0;font-weight:400;margin-right:8px}
+  .loginner div:last-child{color:var(--text)}
+
+  /* ---------- toast ---------- */
+  #toast{
+    position:fixed;left:50%;bottom:92px;transform:translate(-50%,14px);
+    background:#1e2a36;border:1px solid #33465a;color:var(--text);
+    padding:10px 18px;border-radius:10px;font-size:13px;
+    opacity:0;pointer-events:none;transition:all .22s;z-index:50;
+    box-shadow:0 10px 30px rgba(0,0,0,.5);
+  }
+  #toast.show{opacity:1;transform:translate(-50%,0)}
+  #toast.err{border-color:#7f3a3a;background:#2a1b1b}
+
+  .hint{font-size:12px;color:var(--muted);margin-top:2px}
+
+  /* ---------- camera ---------- */
+  .cam-body{display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap}
+  .cam-frame{
+    position:relative;width:360px;height:270px;max-width:100%;
+    background:#0c1219;border:1px solid #1e2833;border-radius:10px;
+    overflow:hidden;
+  }
+  .cam-frame img{width:100%;height:100%;object-fit:cover;display:block}
+  .cam-off{
+    position:absolute;top:0;left:0;right:0;bottom:0;
+    display:flex;align-items:center;justify-content:center;text-align:center;
+    font-size:12.5px;color:#5d6b79;background:#0c1219;padding:0 18px;
+  }
+  .cam-off.hide{display:none}
+  .cam-ctl{display:flex;flex-direction:column;gap:8px;min-width:152px}
+  .cam-tabs{display:flex;gap:6px}
+  .cam-tabs button{padding:7px 12px;font-size:12.5px}
+  .cam-tabs button.on{background:rgba(61,220,151,.14);border-color:var(--green);color:#b9f5d9}
+  .cam-ctl .mini{padding:7px 12px;font-size:12.5px;text-align:left}
+  .cam-tip{font-size:11.5px;color:var(--muted);line-height:1.8}
+
+  /* ---------- drive ---------- */
+  .drive-body{display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap}
+  .keys{display:grid;grid-template-columns:repeat(3,68px);gap:6px}
+  .key{
+    padding:10px 0;display:flex;flex-direction:column;align-items:center;gap:2px;
+    font-size:15px;font-weight:700;letter-spacing:.5px;
+  }
+  .key span{font-size:10.5px;font-weight:500;color:var(--muted)}
+  .key.down{background:rgba(61,220,151,.18);border-color:var(--green);color:#b9f5d9}
+  .key.down span{color:#8fe3c0}
+
+  /* ---------- mode ---------- */
+  .mode-body{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .modebtn{padding:11px 22px;font-size:13.5px;font-weight:600}
+  .modebtn.on{background:rgba(61,220,151,.16);border-color:var(--green);color:#b9f5d9}
+  .modebtn.auto.on{background:rgba(56,189,248,.16);border-color:var(--blue);color:#bfe9ff}
+  .modebtn:disabled{opacity:.4;cursor:not-allowed}
+  .mode-desc{font-size:11.5px;color:var(--muted);line-height:1.8;max-width:420px}
+  #stMode b{font-weight:600}
+
+  /* ---------- map ---------- */
+  .map-frame{
+    position:relative;width:360px;height:270px;max-width:100%;
+    background:#0c1219;border:1px solid #1e2833;border-radius:10px;
+    overflow:hidden;display:flex;align-items:center;justify-content:center;
+  }
+  .map-frame img{max-width:100%;max-height:100%;image-rendering:pixelated;display:none}
+  .map-frame img.on{display:block}
+  .map-off{
+    position:absolute;top:0;left:0;right:0;bottom:0;
+    display:flex;align-items:center;justify-content:center;text-align:center;
+    font-size:12.5px;color:#5d6b79;padding:0 18px;
+  }
+  .map-off.hide{display:none}
+
+  /* ---------- radar ---------- */
+  .radar-card{display:flex;flex-direction:column}
+  .radar-body{display:flex;gap:18px;align-items:flex-end;flex-wrap:wrap}
+  #radar{background:#0c1219;border-radius:10px;border:1px solid #1e2833;max-width:100%}
+  .radar-legend{font-size:11.5px;color:var(--muted);line-height:1.9}
+  .radar-legend b{color:var(--text);font-weight:600}
+  .radar-legend .k{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:6px;vertical-align:1px}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <div class="logo">P</div>
+    <div>
+      <h1>Pepper 控制台</h1>
+      <span>NAOqi 关节指令 · 本机桥接</span>
+    </div>
+  </div>
+
+  <div class="ipbox">
+    <input id="ip" type="text" value="192.168.0.93" placeholder="机器人 IP" spellcheck="false">
+    <button id="btnConnect">连接</button>
+  </div>
+
+  <div class="status">
+    <span class="stat"><i class="dot" id="dot"></i><span id="stText">未连接</span></span>
+    <span class="stat" id="stBat">电量 —</span>
+    <span class="stat" id="stPos">姿态 —</span>
+    <span class="stat" id="stMode">模式 —</span>
+  </div>
+</header>
+
+<section class="group radar-card">
+  <div class="ghead">
+    <h2>实时雷达</h2>
+    <em id="radarInfo">未连接</em>
+  </div>
+  <div class="radar-body">
+    <canvas id="radar" width="380" height="196"></canvas>
+    <div class="radar-legend">
+      <div><span class="k" style="background:#f87171"></span>近于 1 米</div>
+      <div><span class="k" style="background:#f5b74a"></span>1 ~ 2 米</div>
+      <div><span class="k" style="background:#3ddc97"></span>2 ~ 3 米</div>
+      <div style="margin-top:6px;color:#5d6b79">额头深度相机<br>前向 ±44°</div>
+    </div>
+  </div>
+</section>
+
+<section class="group">
+  <div class="ghead">
+    <h2>运行模式</h2>
+    <em id="modeInfo">未连接</em>
+  </div>
+  <div class="mode-body">
+    <button id="btnManual" class="modebtn">手动模式</button>
+    <button id="btnAuto" class="modebtn auto">自主模式</button>
+    <div class="mode-desc">
+      手动 = 网页全权接管，背景动作全停，等你的按钮和 WASD<br>
+      自主 = 交回机器人：自己转头、呼吸、聆听、跟人互动（底盘仍听网页）
+    </div>
+  </div>
+</section>
+
+<section class="group">
+  <div class="ghead">
+    <h2>手动控制</h2>
+    <em id="driveInfo">连接后可用</em>
+  </div>
+  <div class="drive-body">
+    <div class="keys">
+      <button class="key" data-k="q">Q<span>左转</span></button>
+      <button class="key" data-k="w">W<span>前进</span></button>
+      <button class="key" data-k="e">E<span>右转</span></button>
+      <button class="key" data-k="a">A<span>左移</span></button>
+      <button class="key" data-k="s">S<span>后退</span></button>
+      <button class="key" data-k="d">D<span>右移</span></button>
+    </div>
+    <div class="cam-tip">
+      按住键盘 <b>W A S D</b> 移动，<b>Q / E</b> 转弯<br>
+      松手立即停；也可以直接按住上面的按钮<br>
+      前方 0.45 米内有障碍会拒绝前进<br>
+      按住期间每 0.3 秒发一次速度，页面失焦自动停
+    </div>
+  </div>
+</section>
+
+<section class="group">
+  <div class="ghead">
+    <h2>摄像头</h2>
+    <em id="camInfo">未连接</em>
+  </div>
+  <div class="cam-body">
+    <div class="cam-frame">
+      <img id="camImg" alt="pepper camera">
+      <div class="cam-off" id="camOff">连接机器人后自动开启</div>
+    </div>
+    <div class="cam-ctl">
+      <div class="cam-tabs">
+        <button class="cam-tab on" data-cam="top">头部</button>
+        <button class="cam-tab" data-cam="bottom">嘴部</button>
+      </div>
+      <button id="btnCamPlay" class="mini">暂停</button>
+      <button id="btnCamShot" class="mini">保存截图</button>
+      <div class="cam-tip">
+        MJPEG · 约 10 帧/秒<br>
+        <span id="camRes">—</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="group">
+  <div class="ghead">
+    <h2>地图</h2>
+    <em id="mapInfo">未连接</em>
+  </div>
+  <div class="cam-body">
+    <div class="map-frame">
+      <img id="mapImg" alt="map">
+      <div class="map-off" id="mapOff">连接后，机器人走动时会自动建图</div>
+    </div>
+    <div class="cam-ctl">
+      <button id="btnMapClear" class="mini">清空地图</button>
+      <div class="cam-tip">
+        绿 = 已探明空地<br>
+        红 = 障碍物<br>
+        蓝点 = 机器人朝向<br>
+        5 厘米一格
+      </div>
+    </div>
+  </div>
+</section>
+
+<main id="groups"></main>
+
+<div class="logbox">
+  <div class="loginner" id="log"></div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+let connected = false;
+let busy = false;
+let current = "";
+let mode = "manual";      // auto=机器人自主 / manual=网页接管
+let actionCount = -1;
+
+const $ = id => document.getElementById(id);
+
+function toast(msg, isErr){
+  const t = $("toast");
+  t.textContent = msg;
+  t.className = "show" + (isErr ? " err" : "");
+  clearTimeout(t._tm);
+  t._tm = setTimeout(() => { t.className = ""; }, 2600);
+}
+
+async function api(path, body){
+  const opt = body === undefined ? {} : {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify(body)
+  };
+  const r = await fetch(path, opt);
+  let data;
+  try { data = await r.json(); } catch(e){ data = {ok:false,msg:"响应异常"}; }
+  return data;
+}
+
+/* ---------- 分组渲染 ---------- */
+function renderGroups(data){
+  const box = $("groups");
+  box.innerHTML = "";
+  data.groups.forEach(g => {
+    const sec = document.createElement("section");
+    sec.className = "group";
+    const head = document.createElement("div");
+    head.className = "ghead";
+    head.innerHTML = `<h2>${g.name}</h2><em>${g.items.length} 个指令</em>`;
+    sec.appendChild(head);
+
+    const grid = document.createElement("div");
+    grid.className = "grid";
+    g.items.forEach(it => {
+      const b = document.createElement("button");
+      b.className = "act";
+      b.dataset.id = it.id;
+      b.innerHTML = `<span class="n">${it.name}</span><span class="d">${it.desc}</span>`;
+      b.onclick = () => fire(it.id, b);
+      grid.appendChild(b);
+    });
+    sec.appendChild(grid);
+
+    if (g.name === "语音") {
+      const row = document.createElement("div");
+      row.className = "sayer";
+      row.innerHTML = `<input id="sayText" type="text" placeholder="输入要机器人说的话…" maxlength="120">
+        <button id="btnSay">让它说</button>`;
+      sec.appendChild(row);
+      setTimeout(() => {
+        const btn = document.getElementById("btnSay");
+        if (btn) btn.onclick = sayCustom;
+        const inp = document.getElementById("sayText");
+        if (inp) inp.onkeydown = e => { if (e.key === "Enter") sayCustom(); };
+      }, 0);
+    }
+    box.appendChild(sec);
+  });
+}
+
+async function loadActions(force){
+  let data;
+  try { data = await api("/api/actions"); } catch(e){ return; }
+  const n = data.groups.reduce((a, g) => a + g.items.length, 0);
+  if (force || n !== actionCount){
+    actionCount = n;
+    renderGroups(data);
+  }
+}
+
+/* ---------- 动作 ---------- */
+async function fire(id, btn){
+  if (!connected){ toast("请先连接机器人", true); return; }
+  if (id === "stop"){
+    // 停下必须随时可按，不能被 busy 挡住
+    if (btn) btn.classList.add("running");
+    try {
+      const res = await api("/api/action", {id: "stop"});
+      toast(res.ok ? "已发出停止" : (res.msg || "停止失败"), !res.ok);
+    } catch(e){
+      toast("请求失败：" + e.message, true);
+    }
+    setTimeout(poll, 200);
+    return;
+  }
+  if (busy){ toast("上一个动作还在执行", true); return; }
+  busy = true; current = id;
+  if (btn) btn.classList.add("running");
+  try {
+    const res = await api("/api/action", {id});
+    if (!res.ok) toast(res.msg || "下发失败", true);
+  } catch(e){
+    toast("请求失败：" + e.message, true);
+  }
+  setTimeout(poll, 120);
+}
+
+async function sayCustom(){
+  const inp = $("sayText");
+  if (!inp) return;
+  const text = inp.value.trim();
+  if (!text){ toast("先输入内容", true); return; }
+  if (!connected){ toast("请先连接机器人", true); return; }
+  if (busy){ toast("上一个动作还在执行", true); return; }
+  const res = await api("/api/say", {text});
+  if (res.ok){ inp.value = ""; busy = true; current = "say"; poll(); }
+  else toast(res.msg || "下发失败", true);
+}
+
+/* ---------- 连接 ---------- */
+async function connect(){
+  const ip = $("ip").value.trim();
+  if (!ip){ toast("请填 IP", true); return; }
+  const btn = $("btnConnect");
+  btn.disabled = true;
+  btn.textContent = "连接中…";
+  $("stText").textContent = "连接中…";
+  try {
+    const res = await api("/api/connect", {ip});
+    if (res.ok){
+      connected = true;
+      btn.textContent = "断开";
+      btn.classList.add("on");
+      $("stText").textContent = "已连接 " + ip;
+      toast("已连接 " + ip);
+      poll();
+    } else {
+      connected = false;
+      btn.textContent = "连接";
+      $("stText").textContent = "未连接";
+      toast(res.msg || "连接失败", true);
+    }
+  } catch(e){
+    toast("请求失败：" + e.message, true);
+    btn.textContent = "连接";
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function disconnect(){
+  const btn = $("btnConnect");
+  btn.disabled = true;
+  try { await api("/api/disconnect", {}); } catch(e){}
+  connected = false; busy = false; current = "";
+  btn.textContent = "连接";
+  btn.classList.remove("on");
+  btn.disabled = false;
+  $("stText").textContent = "未连接";
+  $("stBat").textContent = "电量 —";
+  $("stPos").textContent = "姿态 —";
+  document.querySelectorAll(".act.running").forEach(el => el.classList.remove("running"));
+}
+
+$("btnConnect").onclick = () => connected ? disconnect() : connect();
+$("ip").addEventListener("keydown", e => { if (e.key === "Enter" && !connected) connect(); });
+
+/* ---------- 雷达 ---------- */
+const RADAR_MAX = 3.0;
+let radarPts = [];
+let radarFront = null;
+
+function drawRadar(){
+  const cv = document.getElementById("radar");
+  if (!cv) return;
+  const ctx = cv.getContext("2d");
+  const W = cv.width, H = cv.height;
+  const cx = W / 2, cy = H - 14;
+  const R = H - 46;
+  const half = 44 * Math.PI / 180;
+
+  ctx.fillStyle = "#0c1219";
+  ctx.fillRect(0, 0, W, H);
+
+  ctx.beginPath();
+  ctx.moveTo(cx, cy);
+  ctx.arc(cx, cy, R, Math.PI/2 - half, Math.PI/2 + half);
+  ctx.closePath();
+  ctx.fillStyle = "rgba(56,189,248,.035)";
+  ctx.fill();
+
+  ctx.lineWidth = 1;
+  for (let i = 1; i <= 3; i++){
+    ctx.beginPath();
+    ctx.strokeStyle = i === 3 ? "#2b3a4a" : "#1d2733";
+    ctx.arc(cx, cy, R * i / 3, Math.PI/2 - half, Math.PI/2 + half);
+    ctx.stroke();
+  }
+
+  ctx.strokeStyle = "#18222d";
+  [-44, -22, 0, 22, 44].forEach(a => {
+    const rad = a * Math.PI / 180;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(cx + Math.sin(rad) * R, cy - Math.cos(rad) * R);
+    ctx.stroke();
+  });
+
+  ctx.fillStyle = "#4a5a6a";
+  ctx.font = "10px ui-monospace, Consolas, monospace";
+  for (let i = 1; i <= 3; i++){
+    ctx.fillText(i + "m", cx + 4, cy - R * i / 3 + 10);
+  }
+
+  ctx.fillStyle = "#3ddc97";
+  ctx.beginPath();
+  ctx.arc(cx, cy, 3.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  radarPts.forEach(p => {
+    const rad = p.a * Math.PI / 180;
+    const rr = Math.min(p.d, RADAR_MAX) / RADAR_MAX * R;
+    const x = cx - Math.sin(rad) * rr;   // 正角度 = 机器人左侧，画在画面左边
+    const y = cy - Math.cos(rad) * rr;
+    const t = p.d / RADAR_MAX;
+    ctx.fillStyle = t < 0.33 ? "#f87171" : (t < 0.66 ? "#f5b74a" : "#3ddc97");
+    ctx.beginPath();
+    ctx.arc(x, y, 1.9, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  if (!connected){
+    ctx.fillStyle = "#5d6b79";
+    ctx.font = "12px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("未连接机器人", cx, cy - R / 2);
+    ctx.textAlign = "left";
+  }
+}
+
+async function pollRadar(){
+  if (!connected){
+    radarPts = []; radarFront = null; drawRadar();
+    $("radarInfo").textContent = "未连接";
+    return;
+  }
+  try {
+    const d = await api("/api/radar");
+    radarPts = d.pts || [];
+    radarFront = d.front;
+    drawRadar();
+    $("radarInfo").textContent = radarFront == null
+      ? "无回波"
+      : ("正前方 " + radarFront.toFixed(2) + " m");
+  } catch(e){}
+}
+
+/* ---------- 摄像头 ---------- */
+let camKey = "top";
+let camOn = false;
+let camPaused = false;
+
+function camSrc(){
+  return "/api/stream.mjpg?cam=" + camKey + "&t=" + Date.now();
+}
+
+function camStart(){
+  if (!connected || camOn) return;
+  const img = $("camImg");
+  camOn = true;
+  img.src = camSrc();
+  $("camOff").classList.add("hide");
+  $("btnCamPlay").textContent = "暂停";
+  $("camInfo").textContent = "直播中";
+}
+
+function camStop(msg){
+  camOn = false;
+  $("camImg").removeAttribute("src");
+  if (msg){
+    $("camOff").classList.remove("hide");
+    $("camOff").textContent = msg;
+  }
+  $("camInfo").textContent = connected ? "已暂停" : "未连接";
+  $("camRes").textContent = "—";
+}
+
+function camToggle(){
+  if (camOn){
+    camPaused = true;
+    camStop("已暂停");
+  } else {
+    camPaused = false;
+    camStart();
+  }
+}
+
+function camSwitch(key){
+  if (key === camKey) return;
+  camKey = key;
+  document.querySelectorAll(".cam-tab").forEach(b => {
+    b.classList.toggle("on", b.dataset.cam === key);
+  });
+  $("camRes").textContent = "—";
+  if (camOn) $("camImg").src = camSrc();
+}
+
+function camShot(){
+  const img = $("camImg");
+  if (!camOn || !img.naturalWidth){ toast("还没有画面", true); return; }
+  const cv = document.createElement("canvas");
+  cv.width = img.naturalWidth;
+  cv.height = img.naturalHeight;
+  cv.getContext("2d").drawImage(img, 0, 0);
+  const d = new Date();
+  const p = n => String(n).padStart(2, "0");
+  const a = document.createElement("a");
+  a.download = "pepper_" + camKey + "_" + d.getFullYear() + p(d.getMonth() + 1)
+    + p(d.getDate()) + "_" + p(d.getHours()) + p(d.getMinutes())
+    + p(d.getSeconds()) + ".jpg";
+  a.href = cv.toDataURL("image/jpeg", 0.92);
+  a.click();
+  toast("已保存截图");
+}
+
+$("camImg").addEventListener("load", () => {
+  const img = $("camImg");
+  if (img.naturalWidth){
+    $("camRes").textContent = img.naturalWidth + "×" + img.naturalHeight;
+  }
+});
+$("camImg").addEventListener("error", () => {
+  if (camOn){
+    camOn = false;
+    $("camOff").classList.remove("hide");
+    $("camOff").textContent = "画面中断，点「播放」重试";
+    $("camInfo").textContent = "中断";
+    $("btnCamPlay").textContent = "播放";
+  }
+});
+
+/* ---------- 状态轮询 ---------- */
+async function poll(){
+  try {
+    const s = await api("/api/status");
+    connected = s.connected;
+    busy = s.busy;
+    current = s.current || "";
+    mode = s.mode === "auto" ? "auto" : "manual";
+    syncModeUI();
+
+    const dot = $("dot");
+    dot.className = "dot" + (s.busy ? " busy" : (s.connected ? " on" : ""));
+
+    if (s.connected){
+      $("stText").textContent = s.busy ? "执行中" : ("已连接 " + s.ip);
+      $("stBat").innerHTML = "电量 <b>" + (s.battery == null ? "—" : s.battery + "%") + "</b>";
+      $("stPos").innerHTML = "姿态 <b>" + (s.posture || "—") + "</b>";
+      const btn = $("btnConnect");
+      if (btn.textContent !== "断开"){ btn.textContent = "断开"; btn.classList.add("on"); }
+      if (!camOn && !camPaused) camStart();
+    } else {
+      $("stText").textContent = "未连接";
+      $("stBat").textContent = "电量 —";
+      $("stPos").textContent = "姿态 —";
+      if (camOn) camStop("未连接机器人");
+      camPaused = false;
+      held.clear();
+      stopDriveTimer();
+      $("driveInfo").textContent = "连接后可用";
+    }
+
+    // 有动作在跑时，手动控制要让路，避免两套指令抢底盘
+    if (s.busy && held.size){
+      held.clear();
+      stopDriveTimer();
+      api("/api/drive", {vx: 0, vy: 0, wz: 0}).catch(() => {});
+      document.querySelectorAll(".key").forEach(b => b.classList.remove("down"));
+      $("driveInfo").textContent = "动作执行中";
+    }
+
+    document.querySelectorAll(".act").forEach(el => {
+      const isRun = s.busy && el.dataset.id === s.current;
+      el.classList.toggle("running", isRun);
+      // 「停下」在忙的时候也必须能点，否则探索到一半就停不下来
+      el.disabled = !s.connected || (s.busy && !isRun && el.dataset.id !== "stop");
+    });
+  } catch(e){}
+}
+
+/* ---------- 运行模式 ---------- */
+function syncModeUI(){
+  const m = mode === "auto" ? "auto" : "manual";
+  $("btnManual").classList.toggle("on", connected && m === "manual");
+  $("btnAuto").classList.toggle("on", connected && m === "auto");
+  $("btnManual").disabled = !connected || busy;
+  $("btnAuto").disabled = !connected || busy;
+  $("modeInfo").textContent = !connected ? "未连接"
+      : (busy ? "动作执行中" : (m === "auto" ? "自主运行中" : "手动接管"));
+  $("stMode").innerHTML = !connected ? "模式 —"
+      : "模式 <b>" + (m === "auto" ? "自主" : "手动") + "</b>";
+}
+
+async function setMode(m){
+  if (!connected){ toast("请先连接机器人", true); return; }
+  try {
+    const r = await api("/api/mode", {mode: m});
+    if (!r.ok){ toast(r.msg || "切换失败", true); return; }
+    mode = r.mode === "auto" ? "auto" : "manual";
+    syncModeUI();
+    toast(mode === "auto" ? "已切到自主模式" : "已切到手动模式");
+    poll();
+  } catch(e){ toast("请求失败：" + e.message, true); }
+}
+
+/* ---------- 日志 ---------- */
+async function pollLog(){
+  try {
+    const d = await api("/api/log");
+    const box = $("log");
+    const atBottom = box.scrollTop + box.clientHeight >= box.scrollHeight - 8;
+    box.innerHTML = d.log.map(x => `<div><b>${x.t}</b>${x.m}</div>`).join("");
+    if (atBottom) box.scrollTop = box.scrollHeight;
+  } catch(e){}
+}
+
+/* ---------- 手动控制（WASD / QE）---------- */
+const KEYMAP = {w:[1,0,0], s:[-1,0,0], a:[0,1,0], d:[0,-1,0],
+                q:[0,0,1], e:[0,0,-1]};
+const held = new Set();
+let driveTimer = null;
+
+function driveVector(){
+  let vx = 0, vy = 0, wz = 0;
+  held.forEach(k => {
+    const m = KEYMAP[k];
+    if (!m) return;
+    vx += m[0]; vy += m[1]; wz += m[2];
+  });
+  const clamp = v => Math.max(-1, Math.min(1, v));
+  return {vx: clamp(vx) * 0.30, vy: clamp(vy) * 0.18, wz: clamp(wz) * 0.70};
+}
+
+async function pushDrive(){
+  const info = $("driveInfo");
+  if (!connected){
+    info.textContent = "连接后可用";
+    return;
+  }
+  const v = driveVector();
+  const moving = !!(v.vx || v.vy || v.wz);
+  try {
+    const r = await api("/api/drive", v);
+    if (!r.ok && r.msg) toast(r.msg, true);
+  } catch(e){}
+  info.textContent = moving ? "手动控制中" : "待机（按住 W/A/S/D/Q/E）";
+  document.querySelectorAll(".key").forEach(b => {
+    b.classList.toggle("down", held.has(b.dataset.k));
+  });
+}
+
+function startDrive(){
+  if (driveTimer) return;
+  driveTimer = setInterval(pushDrive, 300);
+}
+function stopDriveTimer(){
+  if (driveTimer){ clearInterval(driveTimer); driveTimer = null; }
+}
+
+function keyDown(k){
+  if (!connected || !KEYMAP[k]) return;
+  held.add(k);
+  startDrive();
+  pushDrive();
+}
+function keyUp(k){
+  if (!KEYMAP[k]) return;
+  held.delete(k);
+  if (!held.size) stopDriveTimer();
+  pushDrive();
+}
+
+document.addEventListener("keydown", e => {
+  const t = e.target;
+  if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA")) return;
+  const k = (e.key || "").toLowerCase();
+  if (!KEYMAP[k] || e.repeat) return;
+  e.preventDefault();
+  keyDown(k);
+});
+
+document.addEventListener("keyup", e => {
+  const k = (e.key || "").toLowerCase();
+  if (!KEYMAP[k]) return;
+  keyUp(k);
+});
+
+window.addEventListener("blur", () => {
+  held.clear();
+  stopDriveTimer();
+  pushDrive();
+});
+
+document.querySelectorAll(".key").forEach(b => {
+  const k = b.dataset.k;
+  b.addEventListener("pointerdown", e => {
+    e.preventDefault();
+    keyDown(k);
+  });
+  const up = () => keyUp(k);
+  b.addEventListener("pointerup", up);
+  b.addEventListener("pointerleave", up);
+  b.addEventListener("pointercancel", up);
+});
+
+/* ---------- 地图 ---------- */
+async function pollMap(){
+  const info = $("mapInfo");
+  if (!connected){
+    info.textContent = "未连接";
+    $("mapImg").classList.remove("on");
+    $("mapOff").classList.remove("hide");
+    return;
+  }
+  try {
+    const i = await api("/api/map/info");
+    if (!i.cells){
+      info.textContent = "还没数据";
+      $("mapImg").classList.remove("on");
+      $("mapOff").classList.remove("hide");
+      return;
+    }
+    info.textContent = i.free_m2 + " ㎡ · " + i.cells + " 格";
+    $("mapOff").classList.add("hide");
+    const im = $("mapImg");
+    im.classList.add("on");
+    im.src = "/api/map.png?t=" + Date.now();
+  } catch(e){}
+}
+
+async function clearMap(){
+  if (!connected){ toast("请先连接机器人", true); return; }
+  try {
+    const r = await api("/api/map/clear", {});
+    if (r.ok){
+      toast("地图已清空");
+      $("mapImg").classList.remove("on");
+      $("mapOff").classList.remove("hide");
+      $("mapInfo").textContent = "还没数据";
+      pollMap();
+    } else toast(r.msg || "清空失败", true);
+  } catch(e){ toast("请求失败：" + e.message, true); }
+}
+
+$("btnCamPlay").addEventListener("click", camToggle);
+$("btnManual").addEventListener("click", () => setMode("manual"));
+$("btnAuto").addEventListener("click", () => setMode("auto"));
+syncModeUI();
+$("btnCamShot").addEventListener("click", camShot);
+document.querySelectorAll(".cam-tab").forEach(b => {
+  b.addEventListener("click", () => camSwitch(b.dataset.cam));
+});
+
+loadActions(true);
+poll();
+pollRadar();
+pollMap();
+setInterval(poll, 1000);
+setInterval(pollLog, 1500);
+setInterval(pollRadar, 700);
+setInterval(pollMap, 2500);
+setInterval(() => loadActions(false), 4000);
+$("btnMapClear").addEventListener("click", clearMap);
+</script>
+</body>
+</html>
