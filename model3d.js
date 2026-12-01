@@ -80,10 +80,39 @@ function start() {
   });
 
   /* ================= 地面与假阴影 ================= */
-  const grid = new THREE.GridHelper(3.0, 20, 0x35516b, 0x1a2530);
-  grid.material.transparent = true;
-  grid.material.opacity = 0.6;
-  scene.add(grid);
+  /* GridHelper 有硬边，远处那个方形边界会让模型看着像站在一块板子上，
+     换成画出来的圆形地面：方格向四周渐隐，地面看起来是延伸出去的 */
+  const ground = (() => {
+    const S = 512;
+    const c = document.createElement("canvas");
+    c.width = c.height = S;
+    const x = c.getContext("2d");
+    const cell = S / 12;
+    x.strokeStyle = "rgba(150, 180, 210, 0.26)";
+    x.lineWidth = 1.2;
+    for (let i = 0; i <= 12; i++) {
+      const p = Math.round(i * cell) + 0.5;
+      x.beginPath(); x.moveTo(p, 0); x.lineTo(p, S); x.stroke();
+      x.beginPath(); x.moveTo(0, p); x.lineTo(S, p); x.stroke();
+    }
+    x.globalCompositeOperation = "destination-in";
+    const rg = x.createRadialGradient(S / 2, S / 2, S * 0.06, S / 2, S / 2, S / 2);
+    rg.addColorStop(0, "rgba(0,0,0,1)");
+    rg.addColorStop(0.5, "rgba(0,0,0,0.85)");
+    rg.addColorStop(1, "rgba(0,0,0,0)");
+    x.fillStyle = rg;
+    x.fillRect(0, 0, S, S);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const m = new THREE.Mesh(
+      new THREE.PlaneGeometry(4.4, 4.4),
+      new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, opacity: 0.85 })
+    );
+    m.rotation.x = -Math.PI / 2;
+    m.position.y = 0;
+    scene.add(m);
+    return m;
+  })();
 
   const shadow = (() => {
     const size = 256;
@@ -91,8 +120,8 @@ function start() {
     c.width = c.height = size;
     const ctx = c.getContext("2d");
     const g = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
-    g.addColorStop(0, "rgba(0,0,0,0.8)");
-    g.addColorStop(0.45, "rgba(0,0,0,0.35)");
+    g.addColorStop(0, "rgba(0,0,0,0.92)");
+    g.addColorStop(0.42, "rgba(0,0,0,0.5)");
     g.addColorStop(1, "rgba(0,0,0,0)");
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, size, size);
@@ -101,7 +130,7 @@ function start() {
     const m = new THREE.Mesh(
       new THREE.PlaneGeometry(1, 1),
       new THREE.MeshBasicMaterial({
-        map: tex, transparent: true, opacity: 0.7, depthWrite: false
+        map: tex, transparent: true, opacity: 0.85, depthWrite: false
       })
     );
     m.rotation.x = -Math.PI / 2;
@@ -334,6 +363,17 @@ function start() {
   const MESH_CACHE = {};
   let meshLoaded = 0;
 
+  /* ================= 底盘锁定 =================
+     urdf 的链是 torso → Hip → Pelvis → KneePitch → Tibia → Wheel[FL/B/FR]，
+     也就是「身体是根、底盘是叶子」。照原样转关节，轮子会跟着身体一起甩、
+     一起倾斜——真机上三个轮子永远压在地上不动。
+     所以每帧先重置到基准，再按 Tibia 当前位姿做一次反向补偿，
+     把底盘钉回原位：视觉上底盘贴地纹丝不动，只有上半身动。 */
+  let TIBIA = null;
+  const WHEELS = [];            /* 三个轮子的节点，用来精确贴地 */
+  const LOCK = { on: false, base: new THREE.Matrix4(), ref: new THREE.Matrix4() };
+  const _mA = new THREE.Matrix4(), _mB = new THREE.Matrix4();
+
   /* 全身共用一个材质：19 份 GLB 的 89 个 primitive 若各用各的 PBR 材质，
      每帧会反复切换 shader 状态；统一成一份能明显提帧。白色塑料本来也没有材质差异 */
   const SKIN = new THREE.MeshStandardMaterial({
@@ -447,6 +487,10 @@ function start() {
         const rot = new THREE.Group();
         pivot.add(rot);
 
+        /* Tibia 就是底盘坐标系（三个轮子都挂在它下面），锁底盘以它为锚点 */
+        if (j.child === "Tibia") TIBIA = rot;
+        if (/^Wheel/.test(j.child)) WHEELS.push(rot);
+
         if (drivable) {
           ROT[j.name] = rot;
           const av = new THREE.Vector3(j.axis[0], j.axis[1], j.axis[2]);
@@ -466,6 +510,15 @@ function start() {
       });
     })(robot, rootLink);
 
+    /* 先摆成站立姿态再量：urdf 零位是 T-pose、躯干还前倾，
+       按零位贴地，实际站立的轮子会陷进地面 */
+    Object.keys(STAND).forEach((n) => {
+      if (ROT[n] && AXIS[n]) {
+        cur[n] = STAND[n];
+        ROT[n].quaternion.setFromAxisAngle(AXIS[n], STAND[n]);
+      }
+    });
+
     /* 贴地、居中、取景 */
     stand.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(stand);
@@ -476,17 +529,64 @@ function start() {
       return;
     }
     const size = box.getSize(new THREE.Vector3());
-    stand.position.y = -box.min.y;
-    stand.position.x = -(box.min.x + box.max.x) / 2;
-    stand.position.z = -(box.min.z + box.max.z) / 2;
+
+    /* 贴地要用轮子，不能用全身包围盒——手指、裙板都比轮子低，
+       按全身最低点贴，轮子就会悬在半空 */
+    const wheelBox = new THREE.Box3();
+    WHEELS.forEach((w) => wheelBox.expandByObject(w));
+    const groundBox = wheelBox.isEmpty() ? box : wheelBox;
+    stand.position.y = -groundBox.min.y;
+    stand.position.x = -(groundBox.min.x + groundBox.max.x) / 2;
+    stand.position.z = -(groundBox.min.z + groundBox.max.z) / 2;
+
+    /* 记下此刻的底盘位姿当作基准，之后每帧都把它拉回这里 */
+    stand.updateMatrixWorld(true);
+    if (TIBIA) {
+      LOCK.base.copy(stand.matrix);
+      LOCK.ref.copy(TIBIA.matrixWorld);
+      stand.matrixAutoUpdate = false;
+      LOCK.on = true;
+
+      /* 锁底盘会把整个模型按 Tibia 的差值平移，贴地高度得再校一次：
+         走一遍「重置→锁→量轮子」，把最低点压回 y=0 */
+      for (let i = 0; i < 2; i++) {
+        stand.matrix.copy(LOCK.base);
+        stand.matrixWorldNeedsUpdate = true;
+        stand.updateMatrixWorld(true);
+        _mA.copy(TIBIA.matrixWorld).invert();
+        _mB.copy(LOCK.ref).multiply(_mA);
+        stand.matrix.premultiply(_mB);
+        stand.matrixWorldNeedsUpdate = true;
+        stand.updateMatrixWorld(true);
+
+        const wb = new THREE.Box3();
+        WHEELS.forEach((w) => wb.expandByObject(w));
+        if (wb.isEmpty()) break;
+        const dy = -wb.min.y;
+        if (Math.abs(dy) < 1e-4) break;
+        LOCK.base.elements[13] += dy;      /* 基准整体抬到贴地 */
+        LOCK.ref.elements[13] += dy;
+      }
+      stand.matrix.copy(LOCK.base);
+      stand.matrixWorldNeedsUpdate = true;
+      stand.updateMatrixWorld(true);
+    }
 
     const h = size.y;
-    focus.set(0, h * 0.52, 0);
-    home.set(h * 1.30, h * 0.55, h * 1.55);
+    focus.set(0, h * 0.46, 0);
+    /* Pepper 面朝 +x，所以正对镜头 = 相机站在 +x 侧（az 90°）。
+       以前相机在 (1.3h, 1.55h)，是个 40° 的斜角，看着像模型和地面都歪了。
+       高度给到 0.68h：略微俯视，脚下那片地面才露得出来，接地感更实 */
+    const az = (parseFloat((new URLSearchParams(location.search).get("az")) || "90") * Math.PI) / 180;
+    const dist = h * 1.95;
+    home.set(Math.sin(az) * dist, h * 0.68, Math.cos(az) * dist);
     camera.position.copy(home);
     controls.target.copy(focus);
     controls.update();
-    shadow.scale.set(h * 0.75, h * 0.62, 1);
+
+    /* 接地阴影压在轮子正下方，是"贴住地面"最直观的线索 */
+    shadow.position.set(0, 0.004, 0);
+    shadow.scale.set(h * 0.46, h * 0.38, 1);
 
     const badge = document.getElementById("modelBadge");
     if (badge) badge.textContent = "pepper.urdf";
@@ -544,6 +644,19 @@ function start() {
       cur[name] = c === undefined ? tg : c + (tg - c) * 0.18;
       ROT[name].quaternion.setFromAxisAngle(ax, cur[name]);
     });
+
+    /* 底盘锁：重置到基准 → 量 Tibia 被关节带到哪 → 反向补回来 */
+    if (LOCK.on) {
+      stand.matrix.copy(LOCK.base);
+      stand.matrixWorldNeedsUpdate = true;
+      stand.updateMatrixWorld(true);
+
+      _mA.copy(TIBIA.matrixWorld).invert();
+      _mB.copy(LOCK.ref).multiply(_mA);
+      stand.matrix.premultiply(_mB);
+      stand.matrixWorldNeedsUpdate = true;
+      stand.updateMatrixWorld(true);
+    }
 
     renderer.render(scene, camera);
 
