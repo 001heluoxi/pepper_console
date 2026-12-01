@@ -1,6 +1,13 @@
+"""从 pepper.urdf 抽出关节树，生成前端可直接读的 skeleton.json。
+
+用法：
+    python tools/parse_urdf.py [urdf 路径] [输出 json 路径]
+不给参数时按原控制台的默认位置（../pepper.urdf -> ../assets/skeleton.json）。
+"""
 import re, json, os, sys
 
-src = os.path.join(os.path.dirname(__file__), '..', 'pepper.urdf')
+here = os.path.dirname(os.path.abspath(__file__))
+src = sys.argv[1] if len(sys.argv) > 1 else os.path.join(here, '..', 'pepper.urdf')
 s = open(src, encoding='utf-8').read()
 
 joints = []
@@ -35,8 +42,9 @@ links = sorted({j['child'] for j in joints} | parents)
 roots = sorted(parents - children)
 
 out = {'roots': roots, 'links': links, 'joints': joints}
-dst = os.path.join(os.path.dirname(__file__), '..', 'assets', 'skeleton.json')
-os.makedirs(os.path.dirname(dst), exist_ok=True)
+dst = (sys.argv[2] if len(sys.argv) > 2
+       else os.path.join(here, '..', 'assets', 'skeleton.json'))
+os.makedirs(os.path.dirname(os.path.abspath(dst)), exist_ok=True)
 json.dump(out, open(dst, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
 
 print(f'joints {len(joints)}, links {len(links)}, roots {roots}')

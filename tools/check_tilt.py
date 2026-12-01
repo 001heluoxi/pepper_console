@@ -8,8 +8,11 @@
 import os
 import re
 import math
+import sys
 
-SRC = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "pepper.urdf")
+# 默认找 ../pepper.urdf（控制台布局），也可显式传：python tools/check_tilt.py 网页/pepper.urdf
+SRC = (sys.argv[1] if len(sys.argv) > 1
+       else os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "pepper.urdf"))
 
 
 def mat_mul(A, B):
