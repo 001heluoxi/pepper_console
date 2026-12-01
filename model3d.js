@@ -32,18 +32,26 @@ function start() {
   renderer.outputColorSpace = THREE.SRGBColorSpace;
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(30, 1, 0.05, 40);
+  /* 18° 小 FOV + 走远：近距离广角会把竖直的躯干"掰"成斜的，
+     长焦压缩之后透视失真小，看起来才像工程视图里的正 */
+  const camera = new THREE.PerspectiveCamera(18, 1, 0.05, 40);
 
-  // 环境反射：白塑料质感的关键，没有它白壳会死板发灰
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environmentIntensity = 0.55;
+  // 环境反射能让白塑料更有质感，但 PMREM 在集显/软渲染下要同时编译多套带贴图的
+  // shader，容易把渲染进程搞崩。默认不开，?env=1 手动打开
+  if (/[?&]env=1/.test(location.search)) {
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environmentIntensity = 0.55;
+  }
 
-  scene.add(new THREE.HemisphereLight(0xbcd4ea, 0x0d141b, 1.0));
-  const key = new THREE.DirectionalLight(0xffffff, 2.4);
+  scene.add(new THREE.HemisphereLight(0xcfe2f5, 0x141c25, 1.9));
+  const key = new THREE.DirectionalLight(0xffffff, 3.0);
   key.position.set(2.4, 3.6, 2.8);
   scene.add(key);
-  const rim = new THREE.DirectionalLight(0x4fc3ff, 1.7);
+  const front = new THREE.DirectionalLight(0xffffff, 1.1);
+  front.position.set(2.8, 1.2, 1.0);
+  scene.add(front);
+  const rim = new THREE.DirectionalLight(0x6fd0ff, 2.0);
   rim.position.set(-3.0, 1.9, -2.6);
   scene.add(rim);
   const fill = new THREE.DirectionalLight(0xffd9b8, 0.5);
@@ -374,11 +382,9 @@ function start() {
   const LOCK = { on: false, base: new THREE.Matrix4(), ref: new THREE.Matrix4() };
   const _mA = new THREE.Matrix4(), _mB = new THREE.Matrix4();
 
-  /* 全身共用一个材质：19 份 GLB 的 89 个 primitive 若各用各的 PBR 材质，
-     每帧会反复切换 shader 状态；统一成一份能明显提帧。白色塑料本来也没有材质差异 */
-  const SKIN = new THREE.MeshStandardMaterial({
-    color: 0xf4f2ee, roughness: 0.46, metalness: 0.0, envMapIntensity: 0.6
-  });
+  /* 材质不再统一：GLB 里带着 juliette.material 的颜色与贴图
+     （白壳 / 亮白关节 / 黑轮子 / 蓝 LED / 脸部·耳部·扬声器贴图 / 胸前屏幕）。
+     同一种材质在所有零件间共享同一个实例，shader 只编译一次，开销可控 */
 
   /* 手指没有独立网格：Choregraphe 用 Phalax（指节）/ PhalaxEnd（指尖）复用 */
   const EXTRA_MESH = ["Phalax", "PhalaxEnd"];
@@ -401,6 +407,11 @@ function start() {
     HipPitch: -0.03, KneePitch: 0.02
   };
 
+  /* 「校直立」：真机 StandInit 自带 -12° 低头和几度前倾，侧面看就显得含胸驼背。
+     把这个当前值当成零点减掉，模型立刻笔直；只影响这几节，手臂照旧跟随 */
+  const NORM = { on: false, k: {} };
+  const NORM_KEYS = ["HipPitch", "HipRoll", "KneePitch", "HeadPitch"];
+
   function loadMeshes() {
     const gl = new GLTFLoader();
     const files = Array.from(new Set([...Object.values(MESH_MAP), ...EXTRA_MESH]));
@@ -416,9 +427,12 @@ function start() {
   /* 一个 GLB 里的多个 primitive 合并成单个几何体。
      这是掉帧的主要来源：拆开时全身 89 个 mesh = 89 次 draw call + 89 次状态切换，
      合并后只剩 19 份几何体（手指复用同一份，只多出 Mesh 节点） */
+  /* 把 GLB 里同材质的 primitive 合并成一份几何体，不同材质各自成 mesh。
+     早先图省事全塞进一个白材质，模型就成了纯石膏像——颜色和贴图都在
+     juliette.material 里，转 GLB 时带上就行 */
   function mergeScene(scene) {
     scene.updateMatrixWorld(true);
-    const parts = [];
+    const byMat = new Map();
     scene.traverse((o) => {
       if (!o.isMesh) return;
       const src = o.geometry.clone();
@@ -431,11 +445,18 @@ function start() {
       if (uv) geo.setAttribute("uv", uv);
       const idx = src.getIndex();
       if (idx) geo.setIndex(idx);
-      parts.push(geo);
+      if (!byMat.has(o.material)) byMat.set(o.material, []);
+      byMat.get(o.material).push(geo);
     });
-    if (!parts.length) return null;
-    if (parts.length === 1) return parts[0];
-    return mergeGeometries(parts, false) || parts[0];
+
+    const g = new THREE.Group();
+    byMat.forEach((geos, mat) => {
+      const geo = geos.length === 1 ? geos[0] : (mergeGeometries(geos, false) || geos[0]);
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.frustumCulled = false;
+      g.add(mesh);
+    });
+    return g.children.length ? g : null;
   }
 
   function build(xmlText) {
@@ -498,12 +519,11 @@ function start() {
           jointCount++;
         }
 
-        /* 外壳：Choregraphe 的同款网格，挂在这个关节的 child link 坐标系上 */
+        /* 外壳：Choregraphe 的同款网格，挂在这个关节的 child link 坐标系上。
+           一个 GLB 可能含多份材质（白壳/黑橡胶/贴图），所以整体 clone 一个 Group */
         const f = meshForJoint(j.name);
         if (f && MESH_CACHE[f]) {
-          const m = new THREE.Mesh(MESH_CACHE[f], SKIN);
-          m.frustumCulled = false;   /* 挂在关节上，包围球算不准，省掉剔除开销 */
-          rot.add(m);
+          rot.add(MESH_CACHE[f].clone(true));
         }
 
         walk(rot, j.child);
@@ -552,14 +572,26 @@ function start() {
       stand.updateMatrixWorld(true);
     }
 
+    /* 调试用竖直参考线：穿过底盘中心，用来核对躯干到底有没有歪（不是模型的一部分） */
+    if (/[?&]debug=1/.test(location.search)) {
+      const lg = new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(0, 0, 0),
+        new THREE.Vector3(0, size.y * 1.1, 0)
+      ]);
+      const line = new THREE.Line(lg, new THREE.LineBasicMaterial({
+        color: 0x35e0c0, depthTest: false, transparent: true, opacity: 0.9
+      }));
+      line.renderOrder = 999;
+      scene.add(line);
+    }
+
     const h = size.y;
     focus.set(0, h * 0.46, 0);
     /* Pepper 面朝 +x，所以正对镜头 = 相机站在 +x 侧（az 90°）。
-       以前相机在 (1.3h, 1.55h)，是个 40° 的斜角，看着像模型和地面都歪了。
-       高度给到 0.68h：略微俯视，脚下那片地面才露得出来，接地感更实 */
+       距离按 18° FOV 算：2*3.2h*tan(9°) ≈ 1.26m 刚好装下 1.24m 的模型 */
     const az = (parseFloat((new URLSearchParams(location.search).get("az")) || "90") * Math.PI) / 180;
-    const dist = h * 1.95;
-    home.set(Math.sin(az) * dist, h * 0.68, Math.cos(az) * dist);
+    const dist = h * 3.2;
+    home.set(Math.sin(az) * dist, h * 0.82, Math.cos(az) * dist);
     camera.position.copy(home);
     controls.target.copy(focus);
     controls.update();
@@ -619,7 +651,8 @@ function start() {
     Object.keys(ROT).forEach((name) => {
       const ax = AXIS[name];
       if (!ax) return;
-      const tg = typeof target[name] === "number" ? target[name] : (STAND[name] || 0);
+      let tg = typeof target[name] === "number" ? target[name] : (STAND[name] || 0);
+      if (NORM.on && typeof NORM.k[name] === "number") tg -= NORM.k[name];
       const c = cur[name];
       cur[name] = c === undefined ? tg : c + (tg - c) * 0.18;
       ROT[name].quaternion.setFromAxisAngle(ax, cur[name]);
@@ -690,6 +723,19 @@ function start() {
     controls.autoRotate = !controls.autoRotate;
     btnSpin.classList.toggle("on", controls.autoRotate);
   };
+
+  const btnStand = document.getElementById("btnModelStand");
+  if (btnStand) btnStand.onclick = () => {
+    NORM.on = !NORM.on;
+    NORM_KEYS.forEach((k) => {
+      if (NORM.on) NORM.k[k] = typeof target[k] === "number" ? target[k] : (STAND[k] || 0);
+      else delete NORM.k[k];
+    });
+    btnStand.classList.toggle("on", NORM.on);
+    hint(NORM.on ? "已按当前姿态校直 · 再点一次还原" : "已还原真机姿态");
+  };
+  /* 地址栏直接校直：?norm=1（调试与截图用） */
+  if (/[?&]norm=1/.test(location.search) && btnStand) btnStand.onclick();
 
   /* ================= 启动 ================= */
   Promise.all([
