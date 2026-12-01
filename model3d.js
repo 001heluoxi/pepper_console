@@ -398,7 +398,7 @@ function start() {
     LShoulderRoll: 0.10, RShoulderRoll: -0.10,
     LElbowYaw: 0.22, RElbowYaw: -0.22,
     LElbowRoll: -0.42, RElbowRoll: 0.42,
-    HipPitch: -0.15, KneePitch: 0.02
+    HipPitch: -0.03, KneePitch: 0.02
   };
 
   function loadMeshes() {
@@ -510,17 +510,16 @@ function start() {
       });
     })(robot, rootLink);
 
-    /* 先摆成站立姿态再量：urdf 零位是 T-pose、躯干还前倾，
-       按零位贴地，实际站立的轮子会陷进地面 */
-    Object.keys(STAND).forEach((n) => {
-      if (ROT[n] && AXIS[n]) {
-        cur[n] = STAND[n];
-        ROT[n].quaternion.setFromAxisAngle(AXIS[n], STAND[n]);
-      }
+    /* ① 先清零所有关节：这一刻躯干是严格竖直的（urdf 里这几节的 rpy 全是 0），
+          用它当底盘基准，才不会把某个人为站姿的倾斜当成"正"。 */
+    Object.keys(ROT).forEach((n) => {
+      if (AXIS[n]) ROT[n].quaternion.setFromAxisAngle(AXIS[n], 0);
     });
-
-    /* 贴地、居中、取景 */
+    stand.position.set(0, 0, 0);
     stand.updateMatrixWorld(true);
+    const refZero = TIBIA ? TIBIA.matrixWorld.clone() : null;
+
+    /* ② 贴地、居中、取景 */
     const box = new THREE.Box3().setFromObject(stand);
     if (box.isEmpty()) {
       say(meshLoaded === 0
@@ -538,36 +537,17 @@ function start() {
     stand.position.y = -groundBox.min.y;
     stand.position.x = -(groundBox.min.x + groundBox.max.x) / 2;
     stand.position.z = -(groundBox.min.z + groundBox.max.z) / 2;
-
-    /* 记下此刻的底盘位姿当作基准，之后每帧都把它拉回这里 */
     stand.updateMatrixWorld(true);
-    if (TIBIA) {
+
+    /* ③ 基准跟着平移（纯平移，方向不变），之后每帧把底盘拉回这里 */
+    if (refZero) {
+      refZero.elements[12] += stand.position.x;
+      refZero.elements[13] += stand.position.y;
+      refZero.elements[14] += stand.position.z;
+      LOCK.ref.copy(refZero);
       LOCK.base.copy(stand.matrix);
-      LOCK.ref.copy(TIBIA.matrixWorld);
       stand.matrixAutoUpdate = false;
       LOCK.on = true;
-
-      /* 锁底盘会把整个模型按 Tibia 的差值平移，贴地高度得再校一次：
-         走一遍「重置→锁→量轮子」，把最低点压回 y=0 */
-      for (let i = 0; i < 2; i++) {
-        stand.matrix.copy(LOCK.base);
-        stand.matrixWorldNeedsUpdate = true;
-        stand.updateMatrixWorld(true);
-        _mA.copy(TIBIA.matrixWorld).invert();
-        _mB.copy(LOCK.ref).multiply(_mA);
-        stand.matrix.premultiply(_mB);
-        stand.matrixWorldNeedsUpdate = true;
-        stand.updateMatrixWorld(true);
-
-        const wb = new THREE.Box3();
-        WHEELS.forEach((w) => wb.expandByObject(w));
-        if (wb.isEmpty()) break;
-        const dy = -wb.min.y;
-        if (Math.abs(dy) < 1e-4) break;
-        LOCK.base.elements[13] += dy;      /* 基准整体抬到贴地 */
-        LOCK.ref.elements[13] += dy;
-      }
-      stand.matrix.copy(LOCK.base);
       stand.matrixWorldNeedsUpdate = true;
       stand.updateMatrixWorld(true);
     }
