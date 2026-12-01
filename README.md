@@ -26,12 +26,10 @@ server.py              主服务，约 1700 行，Python 2.7 + pynaoqi
 index.html             前端单页，原生 JS，无构建步骤
 启动控制台.bat          双击启动（设好 PYTHONPATH 后拉起 server.py）
 README.md              本文件
-作废调试_*.py           一次性排查脚本，已作废，不参与运行（见文末）
-作废_server.pyc         Python 2.7 编译产物，已作废，可删
+调试问题记录.md         真机调试踩到的 12 个坑，强烈建议先读
 ```
 
-命名约定：**带 `作废` / `作废调试_` 前缀的文件都不是运行时的一部分**，留着只为查历史问题。
-真正跑起来的只有 `server.py`、`index.html`、`启动控制台.bat` 三个。
+运行时只有 `server.py`、`index.html`、`启动控制台.bat` 三个文件，其余都是文档。
 
 ## 环境要求
 
@@ -111,71 +109,11 @@ C:\Python27\python.exe server.py
  "posture":"Standing","last_error":""}
 ```
 
-## 踩过的坑
+## 常见问题
 
-这些是实际调试出来的，不是理论推测，遇到"指令发了却没反应"先看这里。
+真机调试中踩到的 12 个坑 —— 底盘不动、bat 启动失败、音量假 mute、开机跳向导、Python 2.7 中文崩溃等 —— 都记在 **[调试问题记录.md](调试问题记录.md)**。
 
-**1. 底盘完全不动，但指令返回成功**
-
-`ALMotion` 的安全区默认 `orthogonal 0.40m / tangential 0.10m`。地面反光、桌腿、甚至自己的影子被误判成障碍时，**所有底盘指令会被静默拒绝，不抛异常**：`move()` 返回正常，`moveTo()` 返回 `False` 且位移为 0。排查时用 `getRobotPosition()` 对比前后位移，别信返回值。
-
-```python
-motion.setOrthogonalSecurityDistance(0.10)   # 手动模式
-motion.setTangentialSecurityDistance(0.05)
-```
-
-固件下限是 0.10 / 0.05，再小无效。**机器人重启后会恢复到 0.40 / 0.10**，所以每次开控前设一次。
-
-**2. `setStiffnesses("WheelFL", 1.0)` 一定失败**
-
-固件直接拒绝：`This API is not allowed on WheelFL/FR/B`。Pepper 的轮子刚度恒为 0 是正常现象，不用管，也别指望给轮子上劲。
-
-**3. 遥控用 `move()`，不要用 `moveTo()`**
-
-`move(vx, vy, wz)` 是非阻塞的，发一次持续走，靠 `stopMove()` 停。`moveTo()` 会一直阻塞到目标点，中途想停很难，网络一抖就挂住。
-
-**4. 启动脚本的编码**
-
-`.bat` 里混用 UTF-8 中文 + `chcp 65001` + LF 换行，会让 cmd 的批处理文件指针按"字符数"漂移，下一行被从中间截断执行，报出莫名其妙的 `'xxx' 不是内部或外部命令`。现在的 `启动控制台.bat` 是**纯 ASCII + CRLF**，中文全部交给 Python 输出。
-
-**5. 局域网地址可能是假的**
-
-用 `socket.connect(("8.8.8.8", 80))` 取本机 IP 的做法，在开了 Clash / Mihomo 这类代理的机器上会拿到 TUN 网卡的 `198.18.x.x`，手机根本连不上。现在改为解析 `route print -4` 的默认路由，并排除 `198.18/19` 与 VMware 网段，拿到的才是真网卡。
-
-**6. 平板显示 `mute` 不代表真的是 0**
-
-平板"我的机器人"页的音量读的是 `ALAudioDevice.getOutputVolume()`，但**只在打开页面时读一次，不轮询**。重启后 ALSA 回到默认 50，页面可能还停在重启前的 0，显示 `mute` 却其实有声。以 `getOutputVolume()` 的回读为准。
-
-用 `qicli` 改（不依赖 SDK）：
-
-```bash
-qicli call ALAudioDevice.getOutputVolume
-qicli call ALAudioDevice.setOutputVolume 70
-```
-
-注意 `qicli` 的布尔参数要传 `1` / `0`，传 `true` 会报 `conversion failure from String to Bool`。
-
-**7. 平板卡在开机向导页**
-
-如果浏览器打开机器人 IP 后跳到 `/#/wizard/network/` 而不是 `/#`，是偏好被写坏了：
-
-```python
-p = ALProxy("ALPreferenceManager", ip, 9559)
-p.setValue("com.aldebaran.robotwebpage", "CurrentPage", "menu.root.myrobot")
-p.setValue("com.aldebaran.robotwebpage", "MainState", "menu")
-p.setValue("com.aldebaran.wizard", "state", "finished")
-p.update()
-```
-
-`wizard.state` 缺失时，开机日志会写 `Wizard seems to be not finished, start interactive config`，每次开机都进向导。
-
-## `作废调试_*.py` 是什么
-
-`作废调试_p1.py` ~ `作废调试_p10.py`、`作废调试_w1.py` ~ `作废调试_w10.py`、`作废调试_fixpref.py`、`作废调试_repair88.py` 这些，是修两台机器（192.168.0.88 / .93）平板跳向导问题时的一次性排查脚本，走 SSH + `qicli` 直接读改机器人偏好，和本控制台的运行无关。
-
-已经统一加了 `作废调试_` 前缀，一眼能看出不是运行时文件。保留在仓库里只作排查参考，可以直接删。它们里面硬编码了实验室的内网 IP，换环境要自己改。
-
-`p1` / `p2` 这类编号是当时排查的先后顺序，不是版本迭代，互相之间没有依赖。
+遇到“指令发了没反应”，先看那份。
 
 ## 安全提醒
 
