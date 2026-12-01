@@ -676,9 +676,19 @@ def act_map_info(r):
                % (info["cells"], info["free_m2"], info["occ"], info["updates"]))
 
 
+# getAngles("Body", True) 的返回顺序（真机实测确认，共 20 个）
+BODY_JOINTS = [
+    "HeadYaw", "HeadPitch",
+    "LShoulderPitch", "LShoulderRoll", "LElbowYaw", "LElbowRoll",
+    "LWristYaw", "LHand",
+    "HipRoll", "HipPitch", "KneePitch",
+    "RShoulderPitch", "RShoulderRoll", "RElbowYaw", "RElbowRoll",
+    "RWristYaw", "RHand",
+    "WheelFL", "WheelFR", "WheelB",
+]
+
 ACTION_LIST = [
-    ("stand",       u"\u7ad9\u76f4",     u"\u59ff\u6001", u"\u6062\u590d\u6807\u51c6\u7ad9\u59ff",   act_stand),
-    ("stand_relax", u"\u653e\u677e\u7ad9", u"\u59ff\u6001", u"\u81ea\u7136\u7ad9\u7acb",             act_stand_relax),
+    ("stand",       u"\u7ad9\u76f4",     u"\u59ff\u6001", u"\u6062\u590d\u6807\u51c6\u7ad9\u59ff",   act_stand),    ("stand_relax", u"\u653e\u677e\u7ad9", u"\u59ff\u6001", u"\u81ea\u7136\u7ad9\u7acb",             act_stand_relax),
     ("sit",         u"\u5750\u4e0b",     u"\u59ff\u6001", u"\u5148\u8e72\u518d\u5750",              act_sit),
     ("crouch",      u"\u8e72\u4e0b",     u"\u59ff\u6001", u"\u5c48\u819d\u4e0b\u8e72",              act_crouch),
 
@@ -861,6 +871,8 @@ class Robot(object):
         self._lock = threading.Lock()
         self._stat_at = 0
         self._stat = {}
+        self._jnt_at = 0.0                # 关节角缓存时间
+        self._jnt = {}                    # 关节角缓存 {名字: 弧度}
 
     # -- 连接 -------------------------------------------------------
     @property
@@ -975,6 +987,31 @@ class Robot(object):
                 d["life"] = self._stat.get("life", "")
                 d["connected"] = True
         return d
+
+    # -- 关节角（供网页 3D 模型使用）--------------------------------
+    def joints(self):
+        u"""返回 {关节名: 弧度}，0.12 秒内复用缓存，避免轮询压垮 ALMotion"""
+        if not self.connected:
+            return {}
+        now = time.time()
+        if now - self._jnt_at < 0.12:
+            return self._jnt
+        self._jnt_at = now
+        try:
+            vals = self.motion.getAngles("Body", True)
+        except Exception as e:
+            self.last_error = u"\u8bfb\u5173\u8282\u89d2\u5931\u8d25\uff1a%s" % str(e)[:60]
+            return self._jnt
+        out = {}
+        for i, name in enumerate(BODY_JOINTS):
+            if i < len(vals):
+                try:
+                    out[name] = round(float(vals[i]), 4)
+                except Exception:
+                    pass
+        if out:
+            self._jnt = out
+        return self._jnt
 
     # -- 摄像头（头部 / 嘴部 RGB）----------------------------------
     def _cleanup_stale_subs(self):
@@ -1495,6 +1532,30 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             return {}
 
+    def _static(self, p):
+        u"""只放行 urdf / js，路径限制在程序目录内，防目录穿越"""
+        rel = p.lstrip("/").replace("/", os.sep)
+        full = os.path.normpath(os.path.join(HERE, rel))
+        root = os.path.normpath(HERE) + os.sep
+        if not full.startswith(root) or not os.path.isfile(full):
+            return self._json({"error": "not found"}, 404)
+        ext = os.path.splitext(full)[1].lower()
+        mime = {".urdf": "application/xml; charset=utf-8",
+                ".js": "application/javascript; charset=utf-8"}.get(
+                    ext, "application/octet-stream")
+        try:
+            f = open(full, "rb")
+            data = f.read()
+            f.close()
+        except Exception as e:
+            return self._json({"error": str(e)}, 500)
+        self.send_response(200)
+        self.send_header("Content-Type", mime)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-cache")
+        self.end_headers()
+        self.wfile.write(data)
+
     def _index(self):
         path = os.path.join(HERE, "index.html")
         try:
@@ -1571,6 +1632,12 @@ class Handler(BaseHTTPRequestHandler):
             return self._snapshot()
         if p == "/api/status":
             return self._json(ROBOT.status())
+        if p == "/api/joints":
+            return self._json({"ok": True,
+                               "connected": ROBOT.connected,
+                               "angles": ROBOT.joints()})
+        if p in ("/pepper.urdf", "/model3d.js") or p.startswith("/vendor/"):
+            return self._static(p)
         if p == "/api/radar":
             pts = ROBOT.radar()
             central = [x["d"] for x in pts if abs(x["a"]) <= 22.0]

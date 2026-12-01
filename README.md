@@ -8,6 +8,7 @@ Pepper 机器人的网页遥控台。一个 Python 2.7 脚本 + 一张单页 HTM
 
 | 模块 | 说明 |
 |---|---|
+| 3D 模型 | 读 `pepper.urdf` 搭出机器人，用真机 20 个关节角实时驱动，可拖拽旋转 / 滚轮缩放 / 自动旋转 |
 | 视频 | MJPEG 实时流 + 单帧截图下载 |
 | 手动驾驶 | W/A/S/D 前后左右，Q/E 转向，支持横移；松手即停 |
 | 运行模式 | 手动 / 自主一键切换。手动会关掉基础感知与三个动作服务；自主恢复感知、只做头部跟随，不抢底盘 |
@@ -22,14 +23,17 @@ Pepper 机器人的网页遥控台。一个 Python 2.7 脚本 + 一张单页 HTM
 ## 文件说明
 
 ```
-server.py              主服务，约 1700 行，Python 2.7 + pynaoqi
-index.html             前端单页，原生 JS，无构建步骤
-启动控制台.bat          双击启动（设好 PYTHONPATH 后拉起 server.py）
-README.md              本文件
-调试问题记录.md         真机调试踩到的 12 个坑，强烈建议先读
+server.py                    主服务，约 1700 行，Python 2.7 + pynaoqi
+index.html                   前端单页，原生 JS，无构建步骤
+model3d.js                   3D 数字孪生：解析 URDF + 跟随关节角
+pepper.urdf                  Pepper 关节树（84 link / 83 joint，来自 ros-naoqi/pepper_robot）
+vendor/three.min.js          three.js r128，本地存放，断网也能渲染
+启动控制台.bat                双击启动（设好 PYTHONPATH 后拉起 server.py）
+README.md                    本文件
+调试问题记录.md               真机调试踩到的 12 个坑，强烈建议先读
 ```
 
-运行时只有 `server.py`、`index.html`、`启动控制台.bat` 三个文件，其余都是文档。
+服务端只放行 `pepper.urdf`、`model3d.js`、`vendor/` 三类静态文件，路径限制在程序目录内。
 
 ## 环境要求
 
@@ -59,6 +63,21 @@ set "PYTHONIOENCODING=utf-8"
 
 **SDK 不在本仓库里**：体积大，且受 SoftBank Robotics 的许可约束，请自行从官方渠道获取
 `pynaoqi-python2.7-2.5.5.5-win32-vs2013` 后解压到任意目录，再把该目录下的 `lib` 配进 `PYTHONPATH`。
+
+## 3D 模型
+
+`pepper.urdf` 是 ros-naoqi 那套 xacro 生成的完整关节树，页面直接读它来搭模型：
+
+- **关节位置、轴向、限位、父子关系全部来自 URDF**，不是手写常量，所以模型和真机运动学一致
+- 只有 20 个驱动的关节会被接角度（2 头 + 10 臂 + 3 腿 + 2 手 + 3 轮），手指和传感器框架照常走树但不画
+- 外壳用圆柱 / 球 / 盒体近似——URDF 里的 `package://pepper_meshes/...dae` 网格文件不在本仓库，
+  没有它们只能看到骨架，所以这里补了一层简化外壳
+- 数据来自 `/api/joints`，0.4 秒轮询一次，前端对角度做插值，所以画面是平滑的
+- Pepper 只有**一条腿链**（两个髋关节机械联动），外观的两条大腿是画上去的壳子，不影响运动学
+
+未连接时摆的是 StandInit 附近的手写姿态，不是 URDF 的零位（零位是张着手的 T 形）。
+
+调试：地址后面加 `?debug=1`，卡片右上角会显示相机位置、模型包围盒、画布尺寸和投影坐标。
 
 ## 运行
 
@@ -92,7 +111,9 @@ C:\Python27\python.exe server.py
 | GET | `/api/map/info` | 地图尺寸与位姿 |
 | GET | `/api/map.png` | 地图 PNG |
 | GET | `/api/actions` | 已安装行为列表 |
+| GET | `/api/joints` | 20 个关节角（弧度），0.12 秒缓存 |
 | GET | `/api/log` | 最近 30 条日志 |
+| GET | `/pepper.urdf`、`/model3d.js`、`/vendor/*.js` | 静态文件 |
 | POST | `/api/connect` | `{"ip": "...", "port": 9559}` 连接机器人 |
 | POST | `/api/disconnect` | 断开 |
 | POST | `/api/drive` | `{"vx":0,"vy":0,"wz":0}` 速度指令，松手发全 0 |
