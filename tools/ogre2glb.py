@@ -124,8 +124,10 @@ def build_glb(verts, subs, name, tex_dir):
     for (px, py, pz, nx, ny, nz, u, v) in verts:
         pos += struct.pack('<3f', px, py, pz)
         nrm += struct.pack('<3f', nx, ny, nz)
-        # OGRE 的 v 朝上，glTF 的 v 朝下，翻回来贴图才不会上下颠倒
-        uvs += struct.pack('<2f', u, 1.0 - v)
+        # OGRE 与 glTF 的纹理坐标原点都在左上角，UV 直接照搬。
+        # 早先按 OpenGL 的「v 朝上」翻成 1-v，结果胸前屏幕文字镜像、脸部上下颠倒，
+        # 五种 UV 变换并排比对之后才确认这一版是对的。
+        uvs += struct.pack('<2f', u, v)
         for k, val in enumerate((px, py, pz)):
             if val < minv[k]: minv[k] = val
             if val > maxv[k]: maxv[k] = val
