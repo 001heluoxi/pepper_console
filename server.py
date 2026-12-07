@@ -919,6 +919,8 @@ class Robot(object):
         self.drive_lock = threading.Lock()
         self.mode = "manual"          # auto=自主 / manual=网页接管 / teach=示教（双臂松劲）
         self.arms_loose = False       # 双臂是否处于松劲状态（示教模式下可手动摆姿势）
+        self.volume = 80              # 语音音量百分比 0~100，连上真机后会用 getVolume() 覆盖
+        self._vol_log_at = 0.0        # 上次写音量日志的时间，滑动时别刷屏
         self.last_error = ""
         self.log = []
         self._lock = threading.Lock()
@@ -991,6 +993,11 @@ class Robot(object):
             self.motion = motion
             self.posture = ALProxy("ALRobotPosture", ip, port)
             self.tts = ALProxy("ALTextToSpeech", ip, port)
+            try:
+                # getVolume() 返回 0.0~1.0，转成网页用的百分比；读不到就沿用上次的值
+                self.volume = max(0, min(100, int(round(float(self.tts.getVolume()) * 100))))
+            except Exception:
+                pass
             self.leds = ALProxy("ALLeds", ip, port)
             self.life = ALProxy("ALAutonomousLife", ip, port)
             self.battery = ALProxy("ALBattery", ip, port)
@@ -1017,6 +1024,7 @@ class Robot(object):
             "driving": self.drive_on,
             "mode": self.mode,
             "arms_loose": self.arms_loose,
+            "volume": self.volume,
             "life": "",
             "last_error": self.last_error,
             "battery": None,
@@ -1541,6 +1549,29 @@ class Robot(object):
                       u"\u53cc\u81c2\u5df2\u4e0a\u52b2\uff0c\u9501\u5b9a\u5f53\u524d\u59ff\u52bf")
         return True, u"ok"
 
+    # -- 语音音量 ---------------------------------------------------
+    def set_volume(self, vol):
+        u"""vol 是 0~100 的百分比，真机 ALTextToSpeech.setVolume 只吃 0.0~1.0"""
+        if not self.connected:
+            return False, u"\u8fd8\u6ca1\u8fde\u63a5\u673a\u5668\u4eba"
+        try:
+            v = int(round(float(vol)))
+        except Exception:
+            return False, u"\u97f3\u91cf\u8981\u662f 0~100 \u7684\u6570\u5b57"
+        v = max(0, min(100, v))
+        try:
+            self.tts.setVolume(v / 100.0)
+        except Exception as e:
+            return False, u"\u8bbe\u7f6e\u97f3\u91cf\u5931\u8d25\uff1a%s" % str(e)[:80]
+        self.volume = v
+        # 拖滑块会连着发很多次，日志每秒最多一条，静音/满音量除外
+        now = time.time()
+        if v in (0, 100) or now - self._vol_log_at > 1.0:
+            self._vol_log_at = now
+            self.push_log(u"\u8bed\u97f3\u5df2\u9759\u97f3" if v == 0
+                          else u"\u8bed\u97f3\u97f3\u91cf %d%%" % v)
+        return True, u"ok"
+
     def say(self, text):
         if not self.connected:
             return False, u"\u8fd8\u6ca1\u8fde\u63a5\u673a\u5668\u4eba"
@@ -1796,6 +1827,10 @@ class Handler(BaseHTTPRequestHandler):
         if p == "/api/say":
             ok, msg = ROBOT.say(body.get("text"))
             return self._json({"ok": ok, "msg": msg}, 200 if ok else 409)
+        if p == "/api/volume":
+            ok, msg = ROBOT.set_volume(body.get("volume"))
+            return self._json({"ok": ok, "msg": msg, "volume": ROBOT.volume},
+                              200 if ok else 409)
         return self._json({"error": "not found"}, 404)
 
 

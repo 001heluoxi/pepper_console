@@ -263,6 +263,36 @@
   .sayer{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:11px}
   .sayer input{flex:1 1 180px;min-width:0}
 
+  /* ---------- 音量 ---------- */
+  .vol-row{
+    display:flex;align-items:center;gap:10px;
+    margin-top:11px;padding-top:11px;border-top:1px solid var(--line);
+  }
+  .vol-row label{font-size:11.5px;color:var(--muted);white-space:nowrap;flex:0 0 auto}
+  input[type=range]{
+    -webkit-appearance:none;appearance:none;
+    flex:1 1 90px;min-width:0;height:4px;border-radius:3px;
+    background:#243040;outline:none;cursor:pointer;
+  }
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none;width:14px;height:14px;border-radius:50%;
+    background:var(--green);border:0;cursor:pointer;
+    box-shadow:0 0 0 3px rgba(61,220,151,.18);
+    transition:box-shadow .15s;
+  }
+  input[type=range]:hover::-webkit-slider-thumb{box-shadow:0 0 0 5px rgba(61,220,151,.24)}
+  input[type=range]::-moz-range-thumb{
+    width:14px;height:14px;border-radius:50%;background:var(--green);border:0;cursor:pointer;
+  }
+  input[type=range]:disabled{opacity:.45;cursor:not-allowed}
+  input[type=range]:disabled::-webkit-slider-thumb{background:#4b5a68;box-shadow:none;cursor:not-allowed}
+  .vol-val{
+    font-family:ui-monospace,Consolas,monospace;font-size:11.5px;color:#9fb0c0;
+    flex:0 0 36px;text-align:right;
+  }
+  .vol-row .mini{padding:6px 10px;font-size:12px;flex:0 0 auto}
+  .vol-row .mini.on{background:rgba(248,113,113,.14);border-color:var(--red);color:#ffc9c9}
+
   /* ---------- 日志 ---------- */
   .logbox{
     position:fixed;left:24px;right:24px;bottom:0;
@@ -460,6 +490,10 @@ let busy = false;
 let current = "";
 let mode = "manual";      // auto=机器人自主 / manual=网页接管 / teach=示教（双臂松劲）
 let armsLoose = false;    // 示教模式下双臂是否已松劲
+let volume = 80;          // 语音音量 0~100
+let volPrev = 80;         // 静音前的音量，取消静音时还原
+let volHoldUntil = 0;     // 拖滑块的这段时间内，别让状态轮询把值抢回去
+let volTimer = null;
 let actionCount = -1;
 
 const $ = id => document.getElementById(id);
@@ -514,11 +548,31 @@ function renderGroups(data){
       row.innerHTML = `<input id="sayText" type="text" placeholder="输入要机器人说的话…" maxlength="120">
         <button id="btnSay">让它说</button>`;
       sec.appendChild(row);
+
+      const vol = document.createElement("div");
+      vol.className = "vol-row";
+      vol.innerHTML = `<label for="volRange">音量</label>
+        <input id="volRange" type="range" min="0" max="100" step="1" value="${volume}">
+        <span class="vol-val" id="volVal">${volume}%</span>
+        <button id="btnMute" class="mini">静音</button>`;
+      sec.appendChild(vol);
+
       setTimeout(() => {
         const btn = document.getElementById("btnSay");
         if (btn) btn.onclick = sayCustom;
         const inp = document.getElementById("sayText");
         if (inp) inp.onkeydown = e => { if (e.key === "Enter") sayCustom(); };
+        const rng = document.getElementById("volRange");
+        if (rng){
+          rng.oninput = () => volApply(rng.value, false);
+          rng.onchange = () => volApply(rng.value, true);
+          // 手抬起来就解除拖拽锁，别让轮询一直被挡住
+          rng.onpointerup = () => { volHoldUntil = Date.now() + 700; };
+          rng.onpointercancel = () => { volHoldUntil = Date.now() + 700; };
+        }
+        const mb = document.getElementById("btnMute");
+        if (mb) mb.onclick = toggleMute;
+        paintVol();
       }, 0);
     }
     box.appendChild(sec);
@@ -572,6 +626,51 @@ async function sayCustom(){
   const res = await api("/api/say", {text});
   if (res.ok){ inp.value = ""; busy = true; current = "say"; poll(); }
   else toast(res.msg || "下发失败", true);
+}
+
+/* ---------- 音量 ---------- */
+function paintVol(){
+  const rng = $("volRange");
+  if (!rng) return;
+  rng.value = volume;
+  // 已走过的轨道用绿色填出来，纯 CSS 做不到，只能每次带值画
+  rng.style.background =
+    "linear-gradient(90deg,var(--green) " + volume + "%,#243040 " + volume + "%)";
+  rng.disabled = !connected;
+  const val = $("volVal");
+  if (val) val.textContent = volume + "%";
+  const b = $("btnMute");
+  if (b){
+    b.disabled = !connected;
+    b.classList.toggle("on", volume === 0);
+    b.textContent = volume === 0 ? "取消静音" : "静音";
+  }
+}
+
+function volApply(v, immediate){
+  volume = Math.max(0, Math.min(100, Math.round(Number(v) || 0)));
+  volHoldUntil = Date.now() + 900;      // 拖拽期间别让轮询覆盖
+  paintVol();
+  if (!connected) return;
+  if (volTimer){ clearTimeout(volTimer); volTimer = null; }
+  const send = () => {
+    volTimer = null;
+    api("/api/volume", {volume}).catch(() => {});
+  };
+  if (immediate) send();
+  else volTimer = setTimeout(send, 170);   // 拖着走的时候合并请求，别一秒发几十次
+}
+
+function toggleMute(){
+  if (!connected){ toast("请先连接机器人", true); return; }
+  if (volume > 0){
+    volPrev = volume;
+    volApply(0, true);
+    toast("已静音");
+  } else {
+    volApply(volPrev || 60, true);
+    toast("音量已恢复到 " + (volPrev || 60) + "%");
+  }
 }
 
 /* ---------- 连接 ---------- */
@@ -817,6 +916,11 @@ async function poll(){
     mode = modeOf(s.mode);
     armsLoose = !!s.arms_loose;
     syncModeUI();
+    // 拖滑块的时候别被轮询抢回去，松手一会儿后恢复跟随真机值
+    if (typeof s.volume === "number" && Date.now() > volHoldUntil){
+      volume = s.volume;
+      paintVol();
+    }
 
     const dot = $("dot");
     dot.className = "dot" + (s.busy ? " busy" : (s.connected ? " on" : ""));
